@@ -1,0 +1,504 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		01265E593EB1E3FEF055CD6D /* AppModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7D4C8E490493C089BC01F937 /* AppModel.swift */; };
+		0D64770A26E1C8B3EE7C3B1C /* HomeScreenTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E8349F743A3A23BF35DE6F25 /* HomeScreenTests.swift */; };
+		0E8FC2DF1F5D84E0DC28F3B7 /* EditorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2F7DDE8E01F2562794C9BB15 /* EditorTests.swift */; };
+		3A95AF913A0F01FF03924CDF /* GridworkApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 99FC8E31F68C596A89E32865 /* GridworkApp.swift */; };
+		710374C919A3B2743C6024EC /* HomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8A16FF63EAD22DA16D4852EA /* HomeView.swift */; };
+		7C1FA8F604E0FCB115434611 /* RecentsStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 94CBD84B56B7B9D274B22D41 /* RecentsStore.swift */; };
+		8F9040A617E26E7924C5CEDD /* CellAddress.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4009C456E64BF44BBC0DC0B3 /* CellAddress.swift */; };
+		98059C237687850907495A40 /* GridView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 47D20142AE3EB7929F6103B4 /* GridView.swift */; };
+		9E445458D4F759C7FE0CAC11 /* SpreadsheetEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00BF7A14C2F44E21833E6FEC /* SpreadsheetEngine.swift */; };
+		9F217AAE9DF177D337555532 /* SheetModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 39504269AC8D559A90B94A75 /* SheetModel.swift */; };
+		D56FDD5935B4B7DC4A219A59 /* ChromeViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7ADFCD32CD3BE10E0FC8ABD /* ChromeViews.swift */; };
+		F2B897B320E409A848297254 /* GridworkUITestCase.swift in Sources */ = {isa = PBXBuildFile; fileRef = E9F42801E89D9F9E667613F6 /* GridworkUITestCase.swift */; };
+		F4B798EDEBEA9386D3379457 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD00F17E12813FABA76A904C /* ContentView.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		EEE277A9EFF57A362B5B8A89 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = F36C6977C74FBC6D6E90D38D /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = FFD4BCC32C751C8EE7E34AAD;
+			remoteInfo = Gridwork;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXFileReference section */
+		00BF7A14C2F44E21833E6FEC /* SpreadsheetEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpreadsheetEngine.swift; sourceTree = "<group>"; };
+		0A36D8F53E2E1C0AA4D54778 /* Gridwork.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = Gridwork.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		2F7DDE8E01F2562794C9BB15 /* EditorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EditorTests.swift; sourceTree = "<group>"; };
+		314A7575372D64CF8EFC3BDB /* GridworkUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = GridworkUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		39504269AC8D559A90B94A75 /* SheetModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SheetModel.swift; sourceTree = "<group>"; };
+		4009C456E64BF44BBC0DC0B3 /* CellAddress.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CellAddress.swift; sourceTree = "<group>"; };
+		47D20142AE3EB7929F6103B4 /* GridView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GridView.swift; sourceTree = "<group>"; };
+		7D4C8E490493C089BC01F937 /* AppModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppModel.swift; sourceTree = "<group>"; };
+		84A782D3EB4F00F3884E03B5 /* Gridwork-mac.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = "Gridwork-mac.entitlements"; sourceTree = "<group>"; };
+		8A16FF63EAD22DA16D4852EA /* HomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeView.swift; sourceTree = "<group>"; };
+		94CBD84B56B7B9D274B22D41 /* RecentsStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecentsStore.swift; sourceTree = "<group>"; };
+		99FC8E31F68C596A89E32865 /* GridworkApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GridworkApp.swift; sourceTree = "<group>"; };
+		A7ADFCD32CD3BE10E0FC8ABD /* ChromeViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChromeViews.swift; sourceTree = "<group>"; };
+		AD00F17E12813FABA76A904C /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
+		E8349F743A3A23BF35DE6F25 /* HomeScreenTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeScreenTests.swift; sourceTree = "<group>"; };
+		E9F42801E89D9F9E667613F6 /* GridworkUITestCase.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GridworkUITestCase.swift; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXGroup section */
+		21391587535409B1F6A24FFD /* Views */ = {
+			isa = PBXGroup;
+			children = (
+				A7ADFCD32CD3BE10E0FC8ABD /* ChromeViews.swift */,
+				AD00F17E12813FABA76A904C /* ContentView.swift */,
+				8A16FF63EAD22DA16D4852EA /* HomeView.swift */,
+			);
+			path = Views;
+			sourceTree = "<group>";
+		};
+		264B8F0C37CBF8B78EE93D8F /* Grid */ = {
+			isa = PBXGroup;
+			children = (
+				47D20142AE3EB7929F6103B4 /* GridView.swift */,
+			);
+			path = Grid;
+			sourceTree = "<group>";
+		};
+		2D0FAA74411B6095C6A0BB98 /* App */ = {
+			isa = PBXGroup;
+			children = (
+				99FC8E31F68C596A89E32865 /* GridworkApp.swift */,
+			);
+			path = App;
+			sourceTree = "<group>";
+		};
+		72F4120A586252A045B46084 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				0A36D8F53E2E1C0AA4D54778 /* Gridwork.app */,
+				314A7575372D64CF8EFC3BDB /* GridworkUITests.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		7F1D8C488D84F6D4F26D24E1 /* Gridwork */ = {
+			isa = PBXGroup;
+			children = (
+				84A782D3EB4F00F3884E03B5 /* Gridwork-mac.entitlements */,
+				2D0FAA74411B6095C6A0BB98 /* App */,
+				91B72F19B7F89EB876A3D0A6 /* Engine */,
+				264B8F0C37CBF8B78EE93D8F /* Grid */,
+				EE5C5E6829FA6B494790F53F /* Model */,
+				21391587535409B1F6A24FFD /* Views */,
+			);
+			path = Gridwork;
+			sourceTree = "<group>";
+		};
+		91B72F19B7F89EB876A3D0A6 /* Engine */ = {
+			isa = PBXGroup;
+			children = (
+				4009C456E64BF44BBC0DC0B3 /* CellAddress.swift */,
+				00BF7A14C2F44E21833E6FEC /* SpreadsheetEngine.swift */,
+			);
+			path = Engine;
+			sourceTree = "<group>";
+		};
+		94F57FF12CB16949D923C3CD /* GridworkUITests */ = {
+			isa = PBXGroup;
+			children = (
+				2F7DDE8E01F2562794C9BB15 /* EditorTests.swift */,
+				E9F42801E89D9F9E667613F6 /* GridworkUITestCase.swift */,
+				E8349F743A3A23BF35DE6F25 /* HomeScreenTests.swift */,
+			);
+			path = GridworkUITests;
+			sourceTree = "<group>";
+		};
+		D351548D63BEB24CFB102A04 = {
+			isa = PBXGroup;
+			children = (
+				7F1D8C488D84F6D4F26D24E1 /* Gridwork */,
+				94F57FF12CB16949D923C3CD /* GridworkUITests */,
+				72F4120A586252A045B46084 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		EE5C5E6829FA6B494790F53F /* Model */ = {
+			isa = PBXGroup;
+			children = (
+				7D4C8E490493C089BC01F937 /* AppModel.swift */,
+				94CBD84B56B7B9D274B22D41 /* RecentsStore.swift */,
+				39504269AC8D559A90B94A75 /* SheetModel.swift */,
+			);
+			path = Model;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		377E14DEAD6F71B851146B1A /* GridworkUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = AC9506EB66FD3AD7A30A567F /* Build configuration list for PBXNativeTarget "GridworkUITests" */;
+			buildPhases = (
+				E045A15BED2D6EFAAD9BE8A1 /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				863FE27931C7D93D792D175D /* PBXTargetDependency */,
+			);
+			name = GridworkUITests;
+			packageProductDependencies = (
+			);
+			productName = GridworkUITests;
+			productReference = 314A7575372D64CF8EFC3BDB /* GridworkUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
+		FFD4BCC32C751C8EE7E34AAD /* Gridwork */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = BF34EFB0720BB7912AB2717D /* Build configuration list for PBXNativeTarget "Gridwork" */;
+			buildPhases = (
+				404515EE8CD0586414A868A9 /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = Gridwork;
+			packageProductDependencies = (
+			);
+			productName = Gridwork;
+			productReference = 0A36D8F53E2E1C0AA4D54778 /* Gridwork.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		F36C6977C74FBC6D6E90D38D /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastUpgradeCheck = 1430;
+				TargetAttributes = {
+					377E14DEAD6F71B851146B1A = {
+						DevelopmentTeam = 7PF6KT3R5Q;
+						ProvisioningStyle = Automatic;
+						TestTargetID = FFD4BCC32C751C8EE7E34AAD;
+					};
+					FFD4BCC32C751C8EE7E34AAD = {
+						DevelopmentTeam = 7PF6KT3R5Q;
+						ProvisioningStyle = Automatic;
+					};
+				};
+			};
+			buildConfigurationList = D8BAC05AD26760372297DF47 /* Build configuration list for PBXProject "Gridwork" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				Base,
+				en,
+			);
+			mainGroup = D351548D63BEB24CFB102A04;
+			minimizedProjectReferenceProxies = 1;
+			preferredProjectObjectVersion = 77;
+			productRefGroup = 72F4120A586252A045B46084 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				FFD4BCC32C751C8EE7E34AAD /* Gridwork */,
+				377E14DEAD6F71B851146B1A /* GridworkUITests */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXSourcesBuildPhase section */
+		404515EE8CD0586414A868A9 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				01265E593EB1E3FEF055CD6D /* AppModel.swift in Sources */,
+				8F9040A617E26E7924C5CEDD /* CellAddress.swift in Sources */,
+				D56FDD5935B4B7DC4A219A59 /* ChromeViews.swift in Sources */,
+				F4B798EDEBEA9386D3379457 /* ContentView.swift in Sources */,
+				98059C237687850907495A40 /* GridView.swift in Sources */,
+				3A95AF913A0F01FF03924CDF /* GridworkApp.swift in Sources */,
+				710374C919A3B2743C6024EC /* HomeView.swift in Sources */,
+				7C1FA8F604E0FCB115434611 /* RecentsStore.swift in Sources */,
+				9F217AAE9DF177D337555532 /* SheetModel.swift in Sources */,
+				9E445458D4F759C7FE0CAC11 /* SpreadsheetEngine.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		E045A15BED2D6EFAAD9BE8A1 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				0E8FC2DF1F5D84E0DC28F3B7 /* EditorTests.swift in Sources */,
+				F2B897B320E409A848297254 /* GridworkUITestCase.swift in Sources */,
+				0D64770A26E1C8B3EE7C3B1C /* HomeScreenTests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		863FE27931C7D93D792D175D /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = FFD4BCC32C751C8EE7E34AAD /* Gridwork */;
+			targetProxy = EEE277A9EFF57A362B5B8A89 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		0AE0AA0B851CE9AA4E9FDBD7 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = "Gridwork/Gridwork-mac.entitlements";
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = Gridwork;
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 0.1;
+				PRODUCT_BUNDLE_IDENTIFIER = com.venugopal.gridwork;
+				SDKROOT = iphoneos;
+				SUPPORTS_MACCATALYST = YES;
+				TARGETED_DEVICE_FAMILY = "1,2,6";
+			};
+			name = Debug;
+		};
+		2B62CF681C68F57B6B4F12B7 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.venugopal.gridwork.uitests;
+				SDKROOT = iphoneos;
+				SUPPORTS_MACCATALYST = YES;
+				TARGETED_DEVICE_FAMILY = "1,2,6";
+				TEST_TARGET_NAME = Gridwork;
+			};
+			name = Release;
+		};
+		520F2327183A8FC7D39BB5C5 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				CODE_SIGN_STYLE = Automatic;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				DEVELOPMENT_TEAM = 7PF6KT3R5Q;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					"DEBUG=1",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		A43F2556DE5633197276D328 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				CODE_SIGN_STYLE = Automatic;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				DEVELOPMENT_TEAM = 7PF6KT3R5Q;
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+		BFF002CEF7E26374173540C5 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = "Gridwork/Gridwork-mac.entitlements";
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = Gridwork;
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 0.1;
+				PRODUCT_BUNDLE_IDENTIFIER = com.venugopal.gridwork;
+				SDKROOT = iphoneos;
+				SUPPORTS_MACCATALYST = YES;
+				TARGETED_DEVICE_FAMILY = "1,2,6";
+			};
+			name = Release;
+		};
+		EEF02FD481B5B4B42C90D20F /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.venugopal.gridwork.uitests;
+				SDKROOT = iphoneos;
+				SUPPORTS_MACCATALYST = YES;
+				TARGETED_DEVICE_FAMILY = "1,2,6";
+				TEST_TARGET_NAME = Gridwork;
+			};
+			name = Debug;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		AC9506EB66FD3AD7A30A567F /* Build configuration list for PBXNativeTarget "GridworkUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				EEF02FD481B5B4B42C90D20F /* Debug */,
+				2B62CF681C68F57B6B4F12B7 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		BF34EFB0720BB7912AB2717D /* Build configuration list for PBXNativeTarget "Gridwork" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				0AE0AA0B851CE9AA4E9FDBD7 /* Debug */,
+				BFF002CEF7E26374173540C5 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		D8BAC05AD26760372297DF47 /* Build configuration list for PBXProject "Gridwork" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				520F2327183A8FC7D39BB5C5 /* Debug */,
+				A43F2556DE5633197276D328 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = F36C6977C74FBC6D6E90D38D /* Project object */;
+}

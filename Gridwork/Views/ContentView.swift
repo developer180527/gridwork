@@ -1,0 +1,60 @@
+import SwiftUI
+
+struct ContentView: View {
+    @Bindable var model: SheetModel
+
+    var body: some View {
+        VStack(spacing: 0) {
+            TopBar(model: model)
+            FormulaBar(model: model)
+            HStack(spacing: 0) {
+                GridView(model: model)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("Spreadsheet grid")
+                    .accessibilityIdentifier("editor.grid")
+                    .overlay(alignment: .topLeading) { selectionToolbar }
+                    .clipped()
+                if model.isInspectorOpen {
+                    InspectorPanel(model: model)
+                        .transition(.move(edge: .trailing))
+                }
+            }
+            StatusBar(model: model)
+        }
+        .overlay {
+            if model.isPaletteOpen {
+                CommandPalette(model: model)
+            }
+        }
+        .overlay(alignment: .bottom) {
+            if let toast = model.toast {
+                Text(toast)
+                    .font(.subheadline)
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 10)
+                    .background(Color.black.opacity(0.85), in: RoundedRectangle(cornerRadius: 12))
+                    .padding(.bottom, 60)
+                    .transition(.opacity)
+            }
+        }
+        .animation(.snappy, value: model.toast)
+        // The formula bar sits at the top, so the layout never needs to move for the keyboard.
+        // Without this, iPadOS's floating keyboard makes SwiftUI shrink the whole window.
+        // A docked keyboard is handled by the grid as extra scroll room (GridScrollView).
+        .ignoresSafeArea(.keyboard)
+    }
+
+    @ViewBuilder
+    private var selectionToolbar: some View {
+        if let r = model.selectionFrameInGrid, model.draft == nil, !model.isPaletteOpen {
+            let size = model.gridViewportSize
+            let width: CGFloat = 330
+            let x = max(GridMetrics.rowHeaderWidth + 4, min(r.minX, size.width - width - 8))
+            let below = r.maxY + 8
+            let y = below + 52 < size.height ? below : max(GridMetrics.colHeaderHeight + 4, r.minY - 52)
+            SelectionToolbar(model: model)
+                .offset(x: x, y: y)
+        }
+    }
+}
