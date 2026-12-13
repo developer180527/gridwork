@@ -141,6 +141,17 @@ pub enum Command {
     TableConvert { name: String },
     TableAt { sheet: u32, row: i32, column: i32 },
 
+    // Data validation (validation.rs)
+    /// Sets the rule of an area, replacing any there.
+    ValidationSet { area: Area, rule: crate::validation::Rule },
+    ValidationClear { area: Area },
+    /// The rule of a cell, with a list's values; null without one.
+    ValidationAt { sheet: u32, row: i32, column: i32 },
+    /// Whether input would be accepted: {"ok": true} or the alert to show.
+    ValidationCheck { sheet: u32, row: i32, column: i32, input: String },
+    /// Cells whose values their rule doesn't accept.
+    ValidationInvalid { sheet: u32, #[serde(default = "default_invalid_limit")] limit: usize },
+
     // Drawing
     Layout { sheet: u32 },
     Render { sheet: u32, r0: i32, c0: i32, r1: i32, c1: i32 },
@@ -162,15 +173,20 @@ struct ClipboardIn {
     range: (i32, i32, i32, i32),
 }
 
+fn default_invalid_limit() -> usize {
+    500
+}
+
 pub fn run_json(model: &mut UserModel<'static>, json: &str) -> Result<String, String> {
     let command: Command = serde_json::from_str(json).map_err(|e| format!("bad command: {e}"))?;
     // One command, one undo step, with tables and filters following what it did.
     let effect = effect_of(model, &command);
     let before = tables::State::load(model);
+    let names = crate::validation::names(model);
     model.begin_batch();
     let result = run(model, command);
     if result.is_ok() {
-        tables::after(model, before, effect);
+        tables::after(model, before, effect, &names);
     }
     model.end_batch();
     let result = result?;
@@ -608,6 +624,11 @@ pub fn run(model: &mut UserModel<'static>, command: Command) -> Result<Value, St
         TableResize { name, area } => tables::resize_table(model, &name, area)?,
         TableConvert { name } => tables::convert_table(model, &name)?,
         TableAt { sheet, row, column } => tables::table_at(model, sheet, row, column)?,
+        ValidationSet { area, rule } => crate::validation::set(model, area, rule)?,
+        ValidationClear { area } => crate::validation::clear(model, area)?,
+        ValidationAt { sheet, row, column } => crate::validation::at(model, sheet, row, column)?,
+        ValidationCheck { sheet, row, column, input } => crate::validation::check(model, sheet, row, column, &input)?,
+        ValidationInvalid { sheet, limit } => crate::validation::invalid(model, sheet, limit)?,
 
         Layout { sheet } => render::layout(model, sheet)?,
         Render { sheet, r0, c0, r1, c1 } => render::render(model, sheet, r0, c0, r1, c1)?,

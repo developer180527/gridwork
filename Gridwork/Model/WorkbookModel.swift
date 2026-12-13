@@ -125,6 +125,16 @@ final class WorkbookModel {
     var filterMenu: FilterMenuRequest?
     /// The Format as Table dialog.
     var tableRequest: TableRequest?
+    /// Input a validation rule refused, until the user answers.
+    var validationAlert: ValidationAlert?
+    /// The data validation editor.
+    var validationRequest: ValidationRequest?
+    /// A list's dropdown, open beside its cell.
+    var validationList: ValidationListRequest?
+    /// Circle Invalid Data is on.
+    var circlesInvalidData = false
+    /// Cells whose values break their rule, while circles are on.
+    var invalidCells: Set<CellAddress> = []
 
     // MARK: Charts (kept by the app: IronCalc has no charts)
 
@@ -377,12 +387,14 @@ final class WorkbookModel {
         focusFormulaBarToken += 1
     }
 
-    func commit() {
+    /// Enters the draft. `checked`: the user chose to keep input its rule refused.
+    func commit(checked: Bool = false) {
         guard let d = draft else {
             focusGridToken += 1
             return
         }
         let a = activeCell
+        if !checked, !acceptsInput(d, at: a) { return }
         draft = nil
         perform("set_input", ["sheet": sheet, "row": a.row + 1, "column": a.col + 1, "text": d])
         move(rows: 1, cols: 0, extend: false)
@@ -980,6 +992,7 @@ final class WorkbookModel {
         canUndo = engine.canUndo
         canRedo = engine.canRedo
         renderCache.removeAll()
+        updateInvalidCells()
         revision += 1
     }
 

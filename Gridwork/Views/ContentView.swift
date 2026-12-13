@@ -15,6 +15,8 @@ struct ContentView: View {
                     .accessibilityIdentifier("editor.grid")
                     .overlay(alignment: .topLeading) { selectionToolbar }
                     .overlay(alignment: .topLeading) { filterMenuAnchor }
+                    .overlay(alignment: .topLeading) { validationListAnchor }
+                    .overlay(alignment: .topLeading) { validationPrompt }
                     .clipped()
                 if model.isInspectorOpen {
                     InspectorPanel(model: model)
@@ -47,6 +49,10 @@ struct ContentView: View {
         .sheet(item: $model.tableRequest) { request in
             TableSheet(model: model, request: request)
         }
+        .sheet(item: $model.validationRequest) { request in
+            ValidationSheet(model: model, request: request)
+        }
+        .validationAlert(model)
         // The formula bar sits at the top, so the layout never needs to move for the keyboard.
         // Without this, iPadOS's floating keyboard makes SwiftUI shrink the whole window.
         // A docked keyboard is handled by the grid as extra scroll room (GridScrollView).
@@ -66,6 +72,36 @@ struct ContentView: View {
                 .padding(.leading, request.anchor.minX)
                 .padding(.top, request.anchor.minY)
                 .id(request.id)
+        }
+    }
+
+    /// An invisible view over a list's dropdown button, for its values to point at.
+    @ViewBuilder
+    private var validationListAnchor: some View {
+        if let request = model.validationList {
+            Color.clear
+                .frame(width: request.anchor.width, height: request.anchor.height)
+                .popover(isPresented: Binding(get: { model.validationList == request }, set: { if !$0 { model.validationList = nil } })) {
+                    ValidationListMenu(model: model, request: request)
+                        .presentationCompactAdaptation(.popover)
+                }
+                .padding(.leading, request.anchor.minX)
+                .padding(.top, request.anchor.minY)
+                .id(request.id)
+        }
+    }
+
+    /// The input message of the selected cell's rule, beside the selection.
+    @ViewBuilder
+    private var validationPrompt: some View {
+        if let r = model.selectionFrameInGrid, !model.isPaletteOpen, model.selectedChartID == nil, model.validationList == nil,
+           let info = model.activeValidation, !(info.prompt.isEmpty && info.prompt_title.isEmpty) {
+            let size = model.gridViewportSize
+            let x = min(r.maxX + (model.hasListButton(model.activeCell) ? 30 : 8), max(0, size.width - 250))
+            let y = max(GridMetrics.colHeaderHeight + 4, r.minY - 4)
+            ValidationPrompt(title: info.prompt_title, message: info.prompt)
+                .padding(.leading, x)
+                .padding(.top, y)
         }
     }
 

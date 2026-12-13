@@ -179,6 +179,9 @@ pub struct State {
     pub tables: Vec<Table>,
     #[serde(default)]
     pub next_id: u32,
+    /// Data validation rules (validation.rs).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub validations: Vec<crate::validation::Validation>,
 }
 
 impl State {
@@ -188,15 +191,24 @@ impl State {
 
     /// Records the state as an undoable change (no change, no record).
     fn store(&self, model: &mut UserModel) {
-        let value = if self.filters.is_empty() && self.tables.is_empty() { None } else { serde_json::to_string(self).ok() };
+        let value = if self.is_empty() { None } else { serde_json::to_string(self).ok() };
         model.set_app_state(KEY, value);
     }
 
     /// Sets the state without recording it: when a file is read.
     pub fn put(&self, model: &mut UserModel) {
-        let value = if self.filters.is_empty() && self.tables.is_empty() { None } else { serde_json::to_string(self).ok() };
+        let value = if self.is_empty() { None } else { serde_json::to_string(self).ok() };
         model.put_app_state(KEY, value);
         sync_ironcalc(model, self);
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.filters.is_empty() && self.tables.is_empty() && self.validations.is_empty()
+    }
+
+    /// Records the state now, for commands of other modules.
+    pub(crate) fn store_now(&self, model: &mut UserModel) {
+        self.store(model);
     }
 
     fn table_named(&self, name: &str) -> Option<usize> {
@@ -289,7 +301,7 @@ pub fn effect(model: &UserModel, sheet: u32, make: impl FnOnce(u32) -> Effect) -
 }
 
 /// Call after the command ran, with the state from before it.
-pub fn after(model: &mut UserModel, before: State, effect: Effect) {
+pub fn after(model: &mut UserModel, before: State, effect: Effect, names_before: &[(u32, String)]) {
     if matches!(effect, Effect::History) {
         let now = State::load(model);
         sync_ironcalc(model, &now);
@@ -302,6 +314,7 @@ pub fn after(model: &mut UserModel, before: State, effect: Effect) {
     let current = State::load(model);
     // Commands of this module store their own state; structural effects start from `before`.
     let mut state = if current != before { current } else { before };
+    crate::validation::follow(&mut state, &effect, names_before, &crate::validation::names(model));
     match effect {
         Effect::Rows { sheet, at, count } => {
             // Deleting a table's header row removes the table; its cells stay.
@@ -394,12 +407,12 @@ pub fn after(model: &mut UserModel, before: State, effect: Effect) {
 /// A range after inserting (count > 0) or deleting (count < 0) rows at `at`. Inserting
 /// inside the range grows it; at or above its first row moves it. Deleting shrinks it;
 /// None when all of it is deleted.
-fn shift_rows(r: Rect, at: i32, count: i32) -> Option<Rect> {
+pub(crate) fn shift_rows(r: Rect, at: i32, count: i32) -> Option<Rect> {
     let (r1, r2) = shift_span(r.r1, r.r2, at, count)?;
     Some(Rect { r1, r2, ..r })
 }
 
-fn shift_columns(r: Rect, at: i32, count: i32) -> Option<Rect> {
+pub(crate) fn shift_columns(r: Rect, at: i32, count: i32) -> Option<Rect> {
     let (c1, c2) = shift_span(r.c1, r.c2, at, count)?;
     Some(Rect { c1, c2, ..r })
 }

@@ -145,3 +145,12 @@ extension GridViewport {
         return CGRect(x: r.maxX - side - 3, y: r.midY - side / 2, width: side, height: side)
     }
 }
+
+extension GridViewport {
+    /// A list's dropdown button: just right of its cell, as tall as the cell.
+    func listButtonRect(_ cell: CellAddress) -> CGRect {
+        let r = rect(cell)
+        let h = min(max(r.height, 20), 30)
+        return CGRect(x: r.maxX + 1, y: r.minY, width: 22, height: h)
+    }
+}

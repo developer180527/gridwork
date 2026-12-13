@@ -46,6 +46,10 @@ pub fn read(parts: &Parts, model: &Model) -> State {
         let Some(part) = paths.get(&ws.sheet_id) else { continue };
         let Some(xml) = text(parts, part) else { continue };
         let Ok(doc) = parse_doc(&xml) else { continue };
+        // Its data validation rules.
+        if let Some(dv) = doc.children.iter().find(|c| local(&c.name) == "dataValidations") {
+            state.validations.extend(crate::validation::read_sheet(&xml[dv.start..dv.end], ws.sheet_id));
+        }
         // The sheet's filter.
         if let Some(af) = doc.children.iter().find(|c| local(&c.name) == "autoFilter") {
             if let Some(filter) = read_filter(&xml[af.start..af.end]) {
@@ -383,7 +387,7 @@ fn rel_prefix(xml: &str) -> Result<(String, String), String> {
 
 /// Writes the state's filters and tables into a saved package.
 pub fn write(out: &mut Parts, model: &Model, state: &State, original: Option<&Parts>) -> Result<(), String> {
-    if state.tables.is_empty() && state.filters.is_empty() {
+    if state.is_empty() {
         return Ok(());
     }
     let mut types = ContentTypes::parse(&text(out, "[Content_Types].xml").unwrap_or_default());
@@ -394,6 +398,10 @@ pub fn write(out: &mut Parts, model: &Model, state: &State, original: Option<&Pa
         let Some(mut xml) = text(out, &part) else { continue };
         if let Some(f) = state.filters.get(&ws.sheet_id) {
             xml = insert_child(&xml, "autoFilter", &filter_xml(f.range, &f.columns))?;
+        }
+        let rules: Vec<_> = state.validations.iter().filter(|v| v.sheet == ws.sheet_id).collect();
+        if let Some(dv) = crate::validation::sheet_xml(&rules) {
+            xml = insert_child(&xml, "dataValidations", &dv)?;
         }
         let tables: Vec<&Table> = state.tables.iter().filter(|t| t.sheet == ws.sheet_id).collect();
         if !tables.is_empty() {

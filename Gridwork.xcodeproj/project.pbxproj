@@ -11,12 +11,15 @@
 		02764205584B03AC0B09885B /* GridMenus.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7FA10305B369BFEB9F4A482D /* GridMenus.swift */; };
 		0D64770A26E1C8B3EE7C3B1C /* HomeScreenTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E8349F743A3A23BF35DE6F25 /* HomeScreenTests.swift */; };
 		0E8FC2DF1F5D84E0DC28F3B7 /* EditorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2F7DDE8E01F2562794C9BB15 /* EditorTests.swift */; };
+		126DA6C8176DB6D0FEFFFD63 /* DataValidationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A20328178E5CF453932E330 /* DataValidationTests.swift */; };
+		1D0B980785529CBAB57B3AF6 /* WorkbookModel+Validation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A91F4544518F45A7C7E2307 /* WorkbookModel+Validation.swift */; };
 		1E333731EBA6489B2DA36555 /* WorkbookModel+Tables.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4E76AC8D45133BEA0257BE49 /* WorkbookModel+Tables.swift */; };
 		1F69696A2F891D5CE8B8D427 /* Formulas.swift in Sources */ = {isa = PBXBuildFile; fileRef = 371911F8D3CB7CF7F08A2E11 /* Formulas.swift */; };
 		328B5BD8855523057F4B9748 /* GridViewport.swift in Sources */ = {isa = PBXBuildFile; fileRef = E013E519FB6198CDE94598FA /* GridViewport.swift */; };
 		384359C6819C88FD2C934694 /* WorkbookModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5D9D243D9CBCA3D5D4627890 /* WorkbookModel.swift */; };
 		3A3824B14670FB8622748673 /* DocumentTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E173DA2E542BAE92772E9E89 /* DocumentTests.swift */; };
 		3A95AF913A0F01FF03924CDF /* GridworkApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 99FC8E31F68C596A89E32865 /* GridworkApp.swift */; };
+		4A22CEF85FC316BFE8EEC241 /* ValidationViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1BB094061A8F916D8438EB9B /* ValidationViews.swift */; };
 		4C24752E241E3BF1889D96E8 /* IronCalcEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E031F87034E5D34A0796168 /* IronCalcEngine.swift */; };
 		537A05F0740517D20D61D750 /* GridCanvas.swift in Sources */ = {isa = PBXBuildFile; fileRef = 89C9A0DC42B560A16C6135C7 /* GridCanvas.swift */; };
 		710374C919A3B2743C6024EC /* HomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8A16FF63EAD22DA16D4852EA /* HomeView.swift */; };
@@ -53,6 +56,8 @@
 		01B23DE66859B64E517E1ED4 /* WorkbookModel+Data.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "WorkbookModel+Data.swift"; sourceTree = "<group>"; };
 		0806DDD315FBEB9781E19A0D /* FiltersAndTablesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FiltersAndTablesTests.swift; sourceTree = "<group>"; };
 		0A36D8F53E2E1C0AA4D54778 /* Gridwork.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = Gridwork.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		1A91F4544518F45A7C7E2307 /* WorkbookModel+Validation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "WorkbookModel+Validation.swift"; sourceTree = "<group>"; };
+		1BB094061A8F916D8438EB9B /* ValidationViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ValidationViews.swift; sourceTree = "<group>"; };
 		2F7DDE8E01F2562794C9BB15 /* EditorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EditorTests.swift; sourceTree = "<group>"; };
 		314A7575372D64CF8EFC3BDB /* GridworkUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = GridworkUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		36574A2745A24976EC8929C5 /* SpreadsheetDocument.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpreadsheetDocument.swift; sourceTree = "<group>"; };
@@ -65,6 +70,7 @@
 		4E76AC8D45133BEA0257BE49 /* WorkbookModel+Tables.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "WorkbookModel+Tables.swift"; sourceTree = "<group>"; };
 		56E3A9EB2438F93EBA4B29F1 /* ChartViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChartViews.swift; sourceTree = "<group>"; };
 		58612D450FC7BC97ACF16AB0 /* WorkbookModel+Commands.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "WorkbookModel+Commands.swift"; sourceTree = "<group>"; };
+		5A20328178E5CF453932E330 /* DataValidationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DataValidationTests.swift; sourceTree = "<group>"; };
 		5D9D243D9CBCA3D5D4627890 /* WorkbookModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkbookModel.swift; sourceTree = "<group>"; };
 		6E46D37AB6CB71C04ABC04A5 /* WorkbookFeatureTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkbookFeatureTests.swift; sourceTree = "<group>"; };
 		701631DF8491B2E86534E583 /* TableViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TableViews.swift; sourceTree = "<group>"; };
@@ -115,6 +121,7 @@
 				8A16FF63EAD22DA16D4852EA /* HomeView.swift */,
 				3896382669260776ECA3B313 /* InspectorPanel.swift */,
 				701631DF8491B2E86534E583 /* TableViews.swift */,
+				1BB094061A8F916D8438EB9B /* ValidationViews.swift */,
 			);
 			path = Views;
 			sourceTree = "<group>";
@@ -176,6 +183,7 @@
 		94F57FF12CB16949D923C3CD /* GridworkUITests */ = {
 			isa = PBXGroup;
 			children = (
+				5A20328178E5CF453932E330 /* DataValidationTests.swift */,
 				E173DA2E542BAE92772E9E89 /* DocumentTests.swift */,
 				2F7DDE8E01F2562794C9BB15 /* EditorTests.swift */,
 				0806DDD315FBEB9781E19A0D /* FiltersAndTablesTests.swift */,
@@ -206,6 +214,7 @@
 				58612D450FC7BC97ACF16AB0 /* WorkbookModel+Commands.swift */,
 				01B23DE66859B64E517E1ED4 /* WorkbookModel+Data.swift */,
 				4E76AC8D45133BEA0257BE49 /* WorkbookModel+Tables.swift */,
+				1A91F4544518F45A7C7E2307 /* WorkbookModel+Validation.swift */,
 			);
 			path = Model;
 			sourceTree = "<group>";
@@ -313,9 +322,11 @@
 				7C1FA8F604E0FCB115434611 /* RecentsStore.swift in Sources */,
 				E9D90D9FE8A7FE62920D4618 /* SpreadsheetDocument.swift in Sources */,
 				D567C2CEE0321629010230BF /* TableViews.swift in Sources */,
+				4A22CEF85FC316BFE8EEC241 /* ValidationViews.swift in Sources */,
 				BA6CC19EA8B482906C1CF3E5 /* WorkbookModel+Commands.swift in Sources */,
 				86885B643900384E41640280 /* WorkbookModel+Data.swift in Sources */,
 				1E333731EBA6489B2DA36555 /* WorkbookModel+Tables.swift in Sources */,
+				1D0B980785529CBAB57B3AF6 /* WorkbookModel+Validation.swift in Sources */,
 				384359C6819C88FD2C934694 /* WorkbookModel.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -324,6 +335,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				126DA6C8176DB6D0FEFFFD63 /* DataValidationTests.swift in Sources */,
 				3A3824B14670FB8622748673 /* DocumentTests.swift in Sources */,
 				0E8FC2DF1F5D84E0DC28F3B7 /* EditorTests.swift in Sources */,
 				7B615B1F2B16DC3E38C01261 /* FiltersAndTablesTests.swift in Sources */,

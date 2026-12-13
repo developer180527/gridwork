@@ -86,6 +86,8 @@ extension WorkbookModel {
             PaletteCommand(name: "Filter", group: "Data", shortcut: "⇧⌘L") { self.toggleFilter() },
             PaletteCommand(name: "Reapply filter", group: "Data", shortcut: "") { self.reapplyFilter() },
             PaletteCommand(name: "Format as table…", group: "Data", shortcut: "⌥⌘T") { self.showTableDialog() },
+            PaletteCommand(name: "Data validation…", group: "Data", shortcut: "") { self.showValidationDialog() },
+            PaletteCommand(name: "Circle invalid data", group: "Data", shortcut: "") { self.toggleInvalidCircles() },
         ]
         for preset in NumberFormatPreset.allCases {
             list.append(PaletteCommand(name: "Format as \(preset.rawValue.lowercased())", group: "Format",

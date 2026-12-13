@@ -928,3 +928,132 @@ fn a_tables_own_markup_survives_editing_it() {
     assert_eq!(hidden_rows(&again), vec![4, 5, 6, 7, 8, 9, 11]);
     assert_eq!(again.run(json!({"op": "table_at", "sheet": 0, "row": 1, "column": 1}))["columns"][4], "Notes");
 }
+
+// MARK: - Data validation
+
+fn check(b: &Book, row: i32, column: i32, input: &str) -> Value {
+    b.run(json!({"op": "validation_check", "sheet": 0, "row": row, "column": column, "input": input}))
+}
+
+#[test]
+fn list_validation_offers_values_and_refuses_others() {
+    let b = sales();
+    // A list from a range, and one typed in.
+    b.run(json!({"op": "set_inputs", "sheet": 0, "cells": [[1, 8, "North"], [2, 8, "South"], [3, 8, "East"], [4, 8, "West"]]}));
+    b.run(json!({"op": "validation_set", "area": area(0, 2, 2, 1, 6), "rule": {"kind": "list", "value1": "=$H$1:$H$4", "error_title": "Region"}}));
+    b.run(json!({"op": "validation_set", "area": area(0, 2, 4, 1, 6), "rule": {"kind": "list", "value1": "Yes, No, \"Maybe\""}}));
+
+    let at = b.run(json!({"op": "validation_at", "sheet": 0, "row": 3, "column": 2}));
+    assert_eq!(at["list"], json!(["North", "South", "East", "West"]));
+    assert_eq!(at["value1"], "=$H$1:$H$4");
+    assert_eq!(b.run(json!({"op": "validation_at", "sheet": 0, "row": 3, "column": 4}))["list"], json!(["Yes", "No", "\"Maybe\""]));
+    assert!(b.run(json!({"op": "validation_at", "sheet": 0, "row": 3, "column": 1})).is_null());
+
+    assert_eq!(check(&b, 3, 2, "south")["ok"], true, "lists ignore case");
+    let refused = check(&b, 3, 2, "Mars");
+    assert_eq!(refused["ok"], false);
+    assert_eq!(refused["title"], "Region");
+    assert!(refused["message"].as_str().unwrap().contains("North, South, East, West"), "{refused}");
+    assert_eq!(check(&b, 3, 2, "")["ok"], true, "clearing is allowed");
+    assert_eq!(check(&b, 3, 2, "=H3")["ok"], true, "formulas are checked by their value");
+
+    // Checking leaves nothing behind: the cell is as it was, and the last undo step
+    // is still setting the second rule (below).
+    assert_eq!(b.input(0, 3, 2), "South");
+
+    // Setting a rule is one undo step.
+    b.run(json!({"op": "undo"}));
+    assert!(b.run(json!({"op": "validation_at", "sheet": 0, "row": 3, "column": 4})).is_null());
+    assert!(!b.run(json!({"op": "validation_at", "sheet": 0, "row": 3, "column": 2})).is_null());
+}
+
+#[test]
+fn number_date_length_and_custom_rules() {
+    let b = sales();
+    b.set(0, 1, 5, "100");
+    // Units: whole numbers up to the cap in E1.
+    b.run(json!({"op": "validation_set", "area": area(0, 2, 3, 1, 6),
+        "rule": {"kind": "whole", "op": "between", "value1": "0", "value2": "=$E$1", "error_style": "warning"}}));
+    assert_eq!(check(&b, 2, 3, "100")["ok"], true);
+    let over = check(&b, 2, 3, "101");
+    assert_eq!((over["ok"].clone(), over["style"].clone()), (json!(false), json!("warning")));
+    assert_eq!(over["message"], "Enter a whole number between 0 and 100.");
+    assert_eq!(check(&b, 2, 3, "2.5")["ok"], false);
+    assert_eq!(check(&b, 2, 3, "abc")["ok"], false);
+    assert_eq!(check(&b, 2, 3, "=50*2")["ok"], true);
+    b.set(0, 1, 5, "200");
+    assert_eq!(check(&b, 2, 3, "150")["ok"], true, "bounds are formulas");
+
+    // Dates after New Year 2026, typed the usual ways.
+    b.run(json!({"op": "validation_set", "area": area(0, 2, 6, 1, 6), "rule": {"kind": "date", "op": "greater_or_equal", "value1": "2026-01-01"}}));
+    assert_eq!(check(&b, 2, 6, "2026-03-01")["ok"], true);
+    let early = check(&b, 2, 6, "2025-12-31");
+    assert_eq!(early["message"], "Enter a date at least 2026-01-01.");
+
+    // Short names.
+    b.run(json!({"op": "validation_set", "area": area(0, 2, 1, 1, 6), "rule": {"kind": "text_length", "op": "less_or_equal", "value1": "3"}}));
+    assert_eq!(check(&b, 3, 1, "Bob")["ok"], true);
+    assert_eq!(check(&b, 3, 1, "Bobby")["ok"], false);
+
+    // No duplicate regions, a custom rule that looks at the cell itself.
+    b.run(json!({"op": "validation_set", "area": area(0, 2, 2, 1, 6), "rule": {"kind": "custom", "value1": "=COUNTIF($B$2:$B$7,B2)=1"}}));
+    assert_eq!(check(&b, 4, 2, "West")["ok"], true);
+    assert_eq!(check(&b, 4, 2, "East")["ok"], false, "East is already in B5");
+
+    // Circle Invalid Data: repeated regions, and units over a cap of 100 again.
+    b.set(0, 1, 5, "100");
+    let bad = b.run(json!({"op": "validation_invalid", "sheet": 0}));
+    let mut bad: Vec<(i64, i64)> = bad.as_array().unwrap().iter().map(|c| (c[0].as_i64().unwrap(), c[1].as_i64().unwrap())).collect();
+    bad.sort();
+    assert_eq!(bad, [(2, 2), (2, 3), (3, 2), (4, 2), (5, 3), (6, 2), (6, 3), (7, 2)]);
+}
+
+#[test]
+fn validation_follows_rows_columns_and_areas() {
+    let b = sales();
+    b.run(json!({"op": "validation_set", "area": area(0, 2, 2, 1, 6), "rule": {"kind": "custom", "value1": "=LEN(B2)>$C$1"}}));
+    b.run(json!({"op": "insert_rows", "sheet": 0, "row": 1, "count": 2}));
+    let at = b.run(json!({"op": "validation_at", "sheet": 0, "row": 4, "column": 2}));
+    assert_eq!(at["ranges"], "B4:B9");
+    assert_eq!(at["value1"], "=LEN(B4)>$C$3");
+    b.run(json!({"op": "insert_columns", "sheet": 0, "column": 1, "count": 1}));
+    let at = b.run(json!({"op": "validation_at", "sheet": 0, "row": 4, "column": 3}));
+    assert_eq!((at["ranges"].clone(), at["value1"].clone()), (json!("C4:C9"), json!("=LEN(C4)>$D$3")));
+    // Deleting the first row of the rule: it starts on the next one, still about itself.
+    b.run(json!({"op": "delete_rows", "sheet": 0, "row": 4, "count": 1}));
+    let at = b.run(json!({"op": "validation_at", "sheet": 0, "row": 4, "column": 3}));
+    assert_eq!((at["ranges"].clone(), at["value1"].clone()), (json!("C4:C8"), json!("=LEN(C4)>$D$3")));
+    // Clearing the top of it rebases the rest.
+    b.run(json!({"op": "validation_clear", "area": area(0, 4, 3, 1, 2)}));
+    let at = b.run(json!({"op": "validation_at", "sheet": 0, "row": 6, "column": 3}));
+    assert_eq!((at["ranges"].clone(), at["value1"].clone()), (json!("C6:C8"), json!("=LEN(C6)>$D$3")));
+    // Undo puts every step back.
+    for _ in 0..4 {
+        b.run(json!({"op": "undo"}));
+    }
+    let at = b.run(json!({"op": "validation_at", "sheet": 0, "row": 2, "column": 2}));
+    assert_eq!((at["ranges"].clone(), at["value1"].clone()), (json!("B2:B7"), json!("=LEN(B2)>$C$1")));
+}
+
+#[test]
+fn validation_is_saved_and_read_back() {
+    let b = sales();
+    b.run(json!({"op": "new_sheet"}));
+    b.run(json!({"op": "set_inputs", "sheet": 1, "cells": [[1, 1, "North"], [2, 1, "South & co"]]}));
+    b.run(json!({"op": "validation_set", "area": area(0, 2, 2, 1, 6), "rule": {
+        "kind": "list", "value1": "=Sheet2!$A$1:$A$2", "dropdown": true,
+        "prompt_title": "Region", "prompt": "Pick one", "error_style": "information", "error": "Not a region <here>"}}));
+    b.run(json!({"op": "validation_set", "area": area(0, 2, 3, 1, 6), "rule": {"kind": "decimal", "op": "greater", "value1": "0.5", "allow_blank": false}}));
+    let (parts, again) = save_and_reopen(&b, "validation");
+    let sheet = part(&parts, "xl/worksheets/sheet1.xml");
+    assert!(sheet.contains("<dataValidations count=\"2\">"), "{sheet}");
+    assert!(sheet.contains("<formula1>Sheet2!$A$1:$A$2</formula1>"), "{sheet}");
+    assert!(sheet.contains("error=\"Not a region &lt;here&gt;\""), "{sheet}");
+    assert!(!sheet.contains("showDropDown"), "a dropdown is shown unless the file says otherwise");
+    let at = again.run(json!({"op": "validation_at", "sheet": 0, "row": 2, "column": 2}));
+    assert_eq!(at["list"], json!(["North", "South & co"]));
+    assert_eq!((at["prompt"].clone(), at["error_style"].clone()), (json!("Pick one"), json!("information")));
+    let at = again.run(json!({"op": "validation_at", "sheet": 0, "row": 3, "column": 3}));
+    assert_eq!((at["kind"].clone(), at["op"].clone(), at["value1"].clone(), at["allow_blank"].clone()),
+        (json!("decimal"), json!("greater"), json!("0.5"), json!(false)));
+}

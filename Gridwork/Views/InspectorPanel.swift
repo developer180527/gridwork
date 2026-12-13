@@ -57,6 +57,7 @@ private struct CellInspector: View {
             if let table = model.activeTable {
                 TableInspectorSection(model: model, table: table)
             }
+            ValidationInspectorSection(model: model)
             HStack(spacing: 8) {
                 stat("Sum", s.count > 0 ? ValueFormatter.string(s.sum, formatCode: format) : "—")
                 stat("Average", s.average.map { ValueFormatter.string($0, formatCode: format) } ?? "—")

@@ -68,6 +68,11 @@ struct GridworkApp: App {
                 Button("Format as Table…") { app.openSheet?.showTableDialog() }
                     .keyboardShortcut("t", modifiers: [.command, .option])
                 Divider()
+                Button("Data Validation…") { app.openSheet?.showValidationDialog() }
+                Button(app.openSheet?.circlesInvalidData == true ? "Clear Validation Circles" : "Circle Invalid Data") {
+                    app.openSheet?.toggleInvalidCircles()
+                }
+                Divider()
                 Menu("Insert Chart") {
                     ForEach(ChartKind.allCases) { kind in
                         Button(kind.title) { app.openSheet?.insertChart(kind) }

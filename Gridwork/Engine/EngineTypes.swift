@@ -67,6 +67,8 @@ struct SheetLayout: Decodable {
     let max_column: Int
     /// Tables and filter buttons on the sheet.
     let data: SheetData
+    /// Data validation rules on the sheet: where lists put a dropdown.
+    let validations: [ValidationArea]
 
     static let empty = SheetLayout()
 
@@ -75,6 +77,7 @@ struct SheetLayout: Decodable {
         default_row_height = 25; default_column_width = 90; default_font_size = 13
         rows = []; columns = []; merged = []; max_row = 0; max_column = 0
         data = SheetData(tables: [], filters: [])
+        validations = []
     }
 }
 
@@ -368,4 +371,140 @@ struct FormulaCompletion: Decodable {
     let expecting: [Expectation]
     /// Character offset where the word being completed starts.
     let replace_from: Int
+}
+
+// MARK: Data validation (engine/src/validation.rs)
+
+/// Where a rule applies. `ranges` are [first row, first column, last row, last column], 1-based.
+struct ValidationArea: Decodable, Equatable {
+    /// A list with a dropdown button.
+    let list: Bool
+    let ranges: [[Int]]
+
+    /// Zero-based, as the grid counts.
+    func contains(_ a: CellAddress) -> Bool {
+        ranges.contains { $0.count == 4 && (($0[0] - 1)...($0[2] - 1)).contains(a.row) && (($0[1] - 1)...($0[3] - 1)).contains(a.col) }
+    }
+}
+
+/// A cell's rule, as the engine describes it.
+struct ValidationInfo: Decodable, Equatable {
+    let kind: ValidationRule.Kind
+    let op: ValidationRule.Op
+    let value1: String
+    let value2: String
+    let allow_blank: Bool
+    let dropdown: Bool
+    let prompt_title: String
+    let prompt: String
+    let error_style: ValidationRule.AlertStyle
+    let error_title: String
+    let error: String
+    /// The range of the rule holding the cell, 1-based.
+    let range: [Int]
+    /// Every range of the rule, "B2:B20 D4".
+    let ranges: String
+    let list: [String]?
+
+    var rule: ValidationRule {
+        ValidationRule(kind: kind, op: op, value1: value1, value2: value2, allow_blank: allow_blank, dropdown: dropdown,
+                       prompt_title: prompt_title, prompt: prompt, error_style: error_style, error_title: error_title, error: error)
+    }
+}
+
+/// A rule as the editor changes it, and as `validation_set` takes it.
+struct ValidationRule: Codable, Equatable {
+    enum Kind: String, Codable, CaseIterable, Identifiable {
+        case any, list, whole, decimal, date, time, text_length, custom
+        var id: String { rawValue }
+        var title: String {
+            switch self {
+            case .any: "Any value"
+            case .list: "List"
+            case .whole: "Whole number"
+            case .decimal: "Decimal"
+            case .date: "Date"
+            case .time: "Time"
+            case .text_length: "Text length"
+            case .custom: "Custom formula"
+            }
+        }
+        /// Compared with one or two values.
+        var compares: Bool { [.whole, .decimal, .date, .time, .text_length].contains(self) }
+    }
+
+    enum Op: String, Codable, CaseIterable, Identifiable {
+        case between, not_between, equal, not_equal, greater, less, greater_or_equal, less_or_equal
+        var id: String { rawValue }
+        var title: String {
+            switch self {
+            case .between: "between"
+            case .not_between: "not between"
+            case .equal: "equal to"
+            case .not_equal: "not equal to"
+            case .greater: "greater than"
+            case .less: "less than"
+            case .greater_or_equal: "at least"
+            case .less_or_equal: "at most"
+            }
+        }
+        var takesTwo: Bool { self == .between || self == .not_between }
+    }
+
+    enum AlertStyle: String, Codable, CaseIterable, Identifiable {
+        case stop, warning, information
+        var id: String { rawValue }
+        var title: String {
+            switch self {
+            case .stop: "Stop"
+            case .warning: "Warning"
+            case .information: "Information"
+            }
+        }
+        var detail: String {
+            switch self {
+            case .stop: "Other values are refused."
+            case .warning: "Other values ask before they are kept."
+            case .information: "Other values are kept after a note."
+            }
+        }
+    }
+
+    var kind = Kind.list
+    var op = Op.between
+    var value1 = ""
+    var value2 = ""
+    var allow_blank = true
+    var dropdown = true
+    var prompt_title = ""
+    var prompt = ""
+    var error_style = AlertStyle.stop
+    var error_title = ""
+    var error = ""
+
+    var json: [String: Any] {
+        guard let data = try? JSONEncoder().encode(self),
+              let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return [:] }
+        return object
+    }
+
+    /// "Whole number between 1 and 10", "List: Yes, No".
+    var summary: String {
+        switch kind {
+        case .any: return "Any value"
+        case .list: return "List: \(value1)"
+        case .custom: return "Formula: \(value1)"
+        default:
+            let what = kind == .text_length ? "Text length" : kind.title
+            return op.takesTwo ? "\(what) \(op.title) \(value1) and \(value2)" : "\(what) \(op.title) \(value1)"
+        }
+    }
+}
+
+/// What `validation_check` says about input.
+struct ValidationVerdict: Decodable {
+    let ok: Bool
+    let style: ValidationRule.AlertStyle?
+    let title: String?
+    let message: String?
 }

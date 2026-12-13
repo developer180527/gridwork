@@ -200,7 +200,7 @@ pub fn layout(model: &UserModel, sheet: u32) -> Result<Value, String> {
         "merged": merged,
         "max_row": max_row,
         "max_column": max_column,
-        "data": crate::tables::layout_info(model, sheet),
+        "data": crate::tables::layout_info(model, sheet), "validations": crate::validation::layout_info(model, sheet),
     }))
 }
 

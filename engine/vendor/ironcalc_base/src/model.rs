@@ -657,6 +657,76 @@ impl<'a> Model<'a> {
         }
     }
 
+    /// Gridwork: evaluates a formula (in English, as files store them, without "=")
+    /// as if it were in a cell, so relative references count from that cell. A single
+    /// value comes back as one item; a range as its cells' values, row by row, with
+    /// `CellValue::None` for empty ones. Errors and other results give None.
+    /// Assumes the workbook has been evaluated.
+    pub fn evaluate_formula_at(
+        &mut self,
+        sheet: u32,
+        row: i32,
+        column: i32,
+        formula: &str,
+    ) -> Option<Vec<CellValue>> {
+        let body = formula.trim().strip_prefix('=').unwrap_or(formula.trim());
+        if body.is_empty() {
+            return None;
+        }
+        let sheet_name = self.workbook.worksheets.get(sheet as usize)?.get_name();
+        let context_rc = CellReferenceRC { sheet: sheet_name, row, column };
+        let node = self.parse_internal_formula(body, &context_rc);
+        if let Node::ParseErrorKind { .. } = node {
+            return None;
+        }
+        let cell = CellReferenceIndex { sheet, row, column };
+        let one = |r: CalcResult| match r {
+            CalcResult::Number(n) => Some(CellValue::Number(n)),
+            CalcResult::String(s) => Some(CellValue::String(s)),
+            CalcResult::Boolean(b) => Some(CellValue::Boolean(b)),
+            CalcResult::EmptyCell | CalcResult::EmptyArg => Some(CellValue::None),
+            _ => None,
+        };
+        match self.evaluate_node_in_context(&node, cell) {
+            CalcResult::Range { left, right } => {
+                if left.sheet != right.sheet || (right.row - left.row + 1) as i64 * (right.column - left.column + 1) as i64 > 100_000 {
+                    return None;
+                }
+                let mut out = Vec::new();
+                for r in left.row..=right.row {
+                    for c in left.column..=right.column {
+                        let v = self.evaluate_cell(CellReferenceIndex { sheet: left.sheet, row: r, column: c });
+                        out.push(one(v).unwrap_or(CellValue::None));
+                    }
+                }
+                Some(out)
+            }
+            CalcResult::Array(rows) => Some(
+                rows.into_iter()
+                    .flatten()
+                    .map(|n| match n {
+                        ArrayNode::Number(n) => CellValue::Number(n),
+                        ArrayNode::String(s) => CellValue::String(s),
+                        ArrayNode::Boolean(b) => CellValue::Boolean(b),
+                        _ => CellValue::None,
+                    })
+                    .collect(),
+            ),
+            r => one(r).map(|v| vec![v]),
+        }
+    }
+
+    /// Gridwork: the number typed input stands for, as `set_user_input` reads it
+    /// ("1,200", "$5", "12%", "2026-03-01"), or None.
+    pub fn parse_input_number(&self, value: &str) -> Option<f64> {
+        let mut currencies = vec!["$", "€"];
+        let currency = &self.locale.currency.symbol;
+        if !currencies.iter().any(|e| e == currency) {
+            currencies.push(currency);
+        }
+        parse_formatted_number(value, &currencies, self.locale).ok().map(|(v, _)| v)
+    }
+
     pub(crate) fn evaluate_node_in_context(
         &mut self,
         node: &Node,

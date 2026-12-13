@@ -386,6 +386,13 @@ final class GridScrollView: UIScrollView, UIScrollViewDelegate, UIContextMenuInt
             model.openFilterMenu(cell, anchor: frame)
             return
         }
+        if model.draft == nil, model.hasListButton(model.activeCell) {
+            let frame = vp.listButtonRect(model.activeCell)
+            if frame.insetBy(dx: -6, dy: -4).contains(p) {
+                model.openValidationList(model.activeCell, anchor: frame)
+                return
+            }
+        }
         if p.y < vp.hy && p.x < vp.hx {
             model.selectAll()
         } else if p.y < vp.hy {

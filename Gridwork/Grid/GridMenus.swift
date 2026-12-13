@@ -18,6 +18,7 @@ enum GridMenus {
             ]),
             action(m.hasFilterHere ? "Remove Filter" : "Filter", "line.3.horizontal.decrease") { m.toggleFilter() },
             action(m.activeTable == nil ? "Format as Table…" : "Table Options…", "tablecells") { m.showTableDialog() },
+            action("Data Validation…", "checkmark.shield") { m.showValidationDialog() },
             UIMenu(title: "Insert Chart", image: UIImage(systemName: "chart.bar"),
                    children: ChartKind.allCases.map { kind in action(kind.title, kind.symbol) { m.insertChart(kind) } }),
         ])

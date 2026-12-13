@@ -658,10 +658,10 @@ pub(crate) fn is_marker(rule: &CfRule) -> bool {
 // MARK: - The carried package
 
 /// The worksheet elements IronCalc writes. Everything else is carried.
-/// The worksheet elements written fresh: IronCalc's, and filters and table parts,
-/// which tables.rs keeps (see tables_file.rs).
+/// The worksheet elements written fresh: IronCalc's, and filters, table parts and data
+/// validation, which tables.rs and validation.rs keep (see tables_file.rs).
 const SHEET_OWNED: &[&str] =
-    &["dimension", "sheetViews", "cols", "sheetData", "mergeCells", "conditionalFormatting", "hyperlinks", "autoFilter", "tableParts"];
+    &["dimension", "sheetViews", "cols", "sheetData", "mergeCells", "conditionalFormatting", "hyperlinks", "autoFilter", "tableParts", "dataValidations"];
 
 /// CT_Worksheet child order.
 pub(crate) const SHEET_ORDER: &[&str] = &[

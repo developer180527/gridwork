@@ -116,6 +116,23 @@ final class GridCanvas: UIView {
             }
         }
 
+        // Circle Invalid Data
+        if !model.invalidCells.isEmpty {
+            ctx.saveGState()
+            ctx.setStrokeColor(UIColor.systemRed.cgColor)
+            ctx.setLineWidth(1.5)
+            for cell in model.invalidCells where pane.rows.contains(cell.row) && pane.cols.contains(cell.col) {
+                ctx.strokeEllipse(in: vp.rect(cell).insetBy(dx: -3, dy: -2))
+            }
+            ctx.restoreGState()
+        }
+
+        // A list's dropdown button beside the active cell
+        let active = model.activeCell
+        if model.draft == nil, pane.rows.contains(active.row), pane.cols.contains(active.col), model.hasListButton(active) {
+            drawListButton(vp.listButtonRect(active), ctx: ctx)
+        }
+
         // Formula references
         if model.draft != nil || model.activeInput.hasPrefix("=") {
             refColor.setStroke()
@@ -278,6 +295,19 @@ final class GridCanvas: UIView {
         edge(style.bb, CGPoint(x: r.minX, y: r.maxY), CGPoint(x: r.maxX, y: r.maxY))
         edge(style.bl, CGPoint(x: r.minX, y: r.minY), CGPoint(x: r.minX, y: r.maxY))
         edge(style.br, CGPoint(x: r.maxX, y: r.minY), CGPoint(x: r.maxX, y: r.maxY))
+    }
+
+    private func drawListButton(_ r: CGRect, ctx: CGContext) {
+        let shape = UIBezierPath(roundedRect: r, cornerRadius: 3)
+        UIColor.secondarySystemBackground.setFill()
+        shape.fill()
+        UIColor.separator.setStroke()
+        shape.lineWidth = 1
+        shape.stroke()
+        let config = UIImage.SymbolConfiguration(pointSize: 10, weight: .bold)
+        guard let image = UIImage(systemName: "chevron.down", withConfiguration: config)?
+            .withTintColor(.label, renderingMode: .alwaysOriginal) else { return }
+        image.draw(at: CGPoint(x: r.midX - image.size.width / 2, y: r.midY - image.size.height / 2))
     }
 
     private func drawFilterButton(_ r: CGRect, active: Bool, ctx: CGContext) {

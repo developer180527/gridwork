@@ -314,6 +314,16 @@ impl<'a> UserModel<'a> {
         self.model.to_bytes()
     }
 
+    /// Gridwork: see [Model::evaluate_formula_at].
+    pub fn evaluate_formula_at(&mut self, sheet: u32, row: i32, column: i32, formula: &str) -> Option<Vec<crate::cell::CellValue>> {
+        self.model.evaluate_formula_at(sheet, row, column, formula)
+    }
+
+    /// Gridwork: see [Model::parse_input_number].
+    pub fn parse_input_number(&self, value: &str) -> Option<f64> {
+        self.model.parse_input_number(value)
+    }
+
     /// Returns the internal model
     pub fn get_model(&self) -> &Model<'_> {
         &self.model
@@ -2312,6 +2322,21 @@ impl<'a> UserModel<'a> {
                 self.push_diff_list(list);
             }
         }
+    }
+
+    /// Runs `f`, then takes back every change it made, leaving no trace in the
+    /// history: to see what an edit would do (a cell's value with new input) without
+    /// making it. Works inside or outside a batch.
+    pub fn trial<T>(&mut self, f: impl FnOnce(&mut Self) -> T) -> T {
+        let outer = self.batch.replace(Vec::new());
+        let result = f(self);
+        let list = self.batch.take().unwrap_or_default();
+        self.batch = outer;
+        if !list.is_empty() {
+            let _ = self.apply_undo_diff_list(&list);
+            self.evaluate_if_not_paused();
+        }
+        result
     }
 
     /// Application state stored under `key`.

@@ -28,6 +28,7 @@ mod preserve;
 mod render;
 mod tables;
 mod tables_file;
+mod validation;
 mod xmlparts;
 
 pub(crate) const LOCALE: &str = "en";
