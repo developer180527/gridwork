@@ -7,6 +7,7 @@ struct ContentView: View {
         VStack(spacing: 0) {
             TopBar(model: model)
             FormulaBar(model: model)
+            FileBanner(model: model)
             HStack(spacing: 0) {
                 GridView(model: model)
                     .accessibilityElement(children: .ignore)

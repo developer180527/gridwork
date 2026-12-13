@@ -446,3 +446,80 @@ fn chart_data_reads_names_and_categories() {
     assert_eq!(d["categories"], json!(["1", "2"]));
     assert_eq!(d["series"][1]["name"], "Series 2");
 }
+
+fn scan(path: &std::path::Path) -> Value {
+    let p = CString::new(path.to_str().unwrap()).unwrap();
+    let mut error: *mut c_char = ptr::null_mut();
+    let out = unsafe { gw_xlsx_scan(p.as_ptr(), &mut error) };
+    assert!(!out.is_null(), "scan failed");
+    let text = unsafe { CStr::from_ptr(out).to_string_lossy().into_owned() };
+    unsafe { gw_string_free(out) };
+    serde_json::from_str(&text).unwrap()
+}
+
+/// Copies an .xlsx, adding parts and patching sheet1.xml, as Excel would for richer workbooks.
+fn with_extras(src: &std::path::Path, dst: &std::path::Path, extra_parts: &[&str], sheet_insert: &str) {
+    use std::io::{Read, Write};
+    let mut archive = zip::ZipArchive::new(std::fs::File::open(src).unwrap()).unwrap();
+    let mut out = zip::ZipWriter::new(std::fs::File::create(dst).unwrap());
+    let options = zip::write::SimpleFileOptions::default();
+    for i in 0..archive.len() {
+        let mut entry = archive.by_index(i).unwrap();
+        let name = entry.name().unwrap().to_string();
+        let mut data = Vec::new();
+        entry.read_to_end(&mut data).unwrap();
+        if name == "xl/worksheets/sheet1.xml" && !sheet_insert.is_empty() {
+            let xml = String::from_utf8(data).unwrap().replace("</worksheet>", &format!("{sheet_insert}</worksheet>"));
+            data = xml.into_bytes();
+        }
+        out.start_file(name, options).unwrap();
+        out.write_all(&data).unwrap();
+    }
+    for part in extra_parts {
+        out.start_file(*part, options).unwrap();
+        out.write_all(b"<x/>").unwrap();
+    }
+    out.finish().unwrap();
+}
+
+#[test]
+fn xlsx_scan_finds_what_saving_would_lose() {
+    let b = Book::new();
+    b.set(0, 1, 1, "plain");
+    b.run(json!({"op": "freeze", "sheet": 0, "rows": 1, "columns": 0}));
+    b.run(json!({"op": "merge", "area": area(0, 3, 1, 2, 1), "mode": "merge"}));
+    let dir = std::env::temp_dir();
+    let plain = dir.join("gridwork_scan_plain.xlsx");
+    let p = CString::new(plain.to_str().unwrap()).unwrap();
+    assert!(unsafe { gw_workbook_save_xlsx(b.0, p.as_ptr(), ptr::null_mut()) });
+    assert_eq!(scan(&plain)["unsupported"], json!([]), "what IronCalc writes, it can save");
+
+    let rich = dir.join("gridwork_scan_rich.xlsx");
+    with_extras(&plain, &rich, &["xl/pivotTables/pivotTable1.xml", "xl/media/image1.png", "xl/vbaProject.bin"],
+                "<autoFilter ref=\"A1:B4\"/><dataValidations count=\"1\"/>");
+    assert_eq!(scan(&rich)["unsupported"], json!(["Data validation", "Filters", "Images or shapes", "Macros", "Pivot tables"]));
+
+    let mut error: *mut c_char = ptr::null_mut();
+    let bogus = dir.join("gridwork_scan_bogus.xlsx");
+    std::fs::write(&bogus, b"not a zip").unwrap();
+    let p = CString::new(bogus.to_str().unwrap()).unwrap();
+    assert!(unsafe { gw_xlsx_scan(p.as_ptr(), &mut error) }.is_null());
+    unsafe { gw_string_free(error) };
+}
+
+#[test]
+fn export_delimited_quotes_and_formats() {
+    let b = Book::new();
+    b.set(0, 1, 1, "Name");
+    b.set(0, 1, 2, "Note");
+    b.set(0, 2, 1, "Smith, Jo");
+    b.set(0, 2, 2, "said \"hi\"");
+    b.set(0, 3, 1, "=2+3");
+    b.set(0, 3, 3, "$1,250");
+    let csv = b.run(json!({"op": "export_delimited", "sheet": 0, "delimiter": ","}));
+    assert_eq!(csv, json!("Name,Note,\n\"Smith, Jo\",\"said \"\"hi\"\"\",\n5,,\"$1,250\"\n"));
+    let tsv = b.run(json!({"op": "export_delimited", "sheet": 0, "delimiter": "\t", "line_end": "\r\n"}));
+    assert!(tsv.as_str().unwrap().starts_with("Name\tNote\t\r\nSmith, Jo\t"));
+    let empty = Book::new();
+    assert_eq!(empty.run(json!({"op": "export_delimited", "sheet": 0, "delimiter": ","})), json!(""));
+}

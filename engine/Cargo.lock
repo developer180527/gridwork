@@ -272,6 +272,7 @@ dependencies = [
  "ironcalc_base",
  "serde",
  "serde_json",
+ "zip",
 ]
 
 [[package]]

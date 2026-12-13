@@ -18,7 +18,8 @@ struct TopBar: View {
                 VStack(alignment: .leading, spacing: 0) {
                     Text(model.title).font(.headline)
                         .accessibilityIdentifier("editor.title")
-                    Text("Edited just now").font(.caption2).foregroundStyle(.secondary)
+                    Text(model.fileStatus).font(.caption2).foregroundStyle(.secondary)
+                        .accessibilityIdentifier("editor.fileStatus")
                 }
                 HStack(spacing: 2) {
                     Button { model.undo() } label: {
@@ -488,5 +489,52 @@ extension Color {
     init?(hex: String) {
         guard let ui = UIColor(hex: hex) else { return nil }
         self.init(uiColor: ui)
+    }
+}
+
+/// A note under the formula bar when edits aren't saved the usual way.
+struct FileBanner: View {
+    @Bindable var model: WorkbookModel
+
+    var body: some View {
+        if let (icon, text, action) = content, !model.isBannerDismissed {
+            HStack(spacing: 10) {
+                Image(systemName: icon).foregroundStyle(.orange)
+                Text(text).font(.subheadline).lineLimit(2)
+                Spacer(minLength: 8)
+                Button(action.title, action: action.run)
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .accessibilityIdentifier("banner.action")
+                Button { model.isBannerDismissed = true } label: { Image(systemName: "xmark") }
+                    .buttonStyle(.borderless)
+                    .foregroundStyle(.secondary)
+                    .accessibilityLabel("Dismiss")
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 8)
+            .background(Color.orange.opacity(0.10))
+            .overlay(alignment: .bottom) { Divider() }
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("editor.banner")
+        }
+    }
+
+    private struct Action { let title: String; let run: () -> Void }
+
+    private var content: (String, String, Action)? {
+        let copy = Action(title: "Save a Copy…") { model.onSaveCopy?(.xlsx, true) }
+        switch model.fileKind {
+        case .sample:
+            return ("doc.badge.ellipsis", "This is a sample, so changes aren’t saved.", copy)
+        case .protected(let features):
+            let list = ListFormatter.localizedString(byJoining: features.map { $0.lowercased() })
+            return ("lock.doc", "This workbook has \(list), which Gridwork can’t save yet. The original won’t be changed.", copy)
+        case .document(let format) where format.isText:
+            return ("doc.plaintext", "\(format.name) files keep only the first sheet’s values. Formulas, formatting and other sheets need an Excel file.",
+                    Action(title: "Save as Excel…") { model.onSaveCopy?(.xlsx, true) })
+        case .document:
+            return nil
+        }
     }
 }

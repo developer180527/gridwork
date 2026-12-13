@@ -12,6 +12,8 @@ ironcalc = "0.9.1"
 ironcalc_base = "0.9.1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+# Same version IronCalc uses; for inspecting .xlsx packages.
+zip = { version = "9.9", default-features = false, features = ["deflate"] }
 
 [profile.release]
 opt-level = 3

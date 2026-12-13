@@ -31,6 +31,10 @@ GWWorkbook *_Nullable gw_workbook_load_xlsx(const char *_Nonnull path, char *_Nu
 bool gw_workbook_save_xlsx(const GWWorkbook *_Nonnull wb, const char *_Nonnull path, char *_Nullable *_Nullable error);
 void gw_workbook_free(GWWorkbook *_Nullable wb);
 
+// Lists what an .xlsx file holds that saving would lose: {"unsupported": [names]}.
+// Returns null with `error` set if the file is not a readable package.
+char *_Nullable gw_xlsx_scan(const char *_Nonnull path, char *_Nullable *_Nullable error);
+
 char *_Nonnull gw_get_input(const GWWorkbook *_Nonnull wb, uint32_t sheet, int32_t row, int32_t column);
 GWValue gw_get_value(const GWWorkbook *_Nonnull wb, uint32_t sheet, int32_t row, int32_t column);
 

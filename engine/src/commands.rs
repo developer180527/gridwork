@@ -119,10 +119,16 @@ pub enum Command {
     Region { sheet: u32, row: i32, column: i32 },
     Sort { area: Area, keys: Vec<SortKey>, #[serde(default)] header: bool },
     ChartData { area: Area, #[serde(default = "default_true")] by_columns: bool },
+    /// A sheet as CSV or TSV text, cells as displayed.
+    ExportDelimited { sheet: u32, delimiter: String, #[serde(default = "default_line_end")] line_end: String },
 
     // Drawing
     Layout { sheet: u32 },
     Render { sheet: u32, r0: i32, c0: i32, r1: i32, c1: i32 },
+}
+
+fn default_line_end() -> String {
+    "\n".into()
 }
 
 fn default_true() -> bool {
@@ -276,6 +282,10 @@ pub fn run(model: &mut UserModel<'static>, command: Command) -> Result<Value, St
         Region { sheet, row, column } => data::region_info(model, sheet, row, column),
         Sort { area, keys, header } => data::sort(model, area, &keys, header)?,
         ChartData { area, by_columns } => data::chart_data(model, &area, by_columns)?,
+        ExportDelimited { sheet, delimiter, line_end } => {
+            let d = delimiter.chars().next().ok_or("empty delimiter")?;
+            Value::String(crate::files::export_delimited(model, sheet, d, &line_end)?)
+        }
 
         AutofillRows { area, to_row } => {
             model.auto_fill_rows(&area, to_row)?;

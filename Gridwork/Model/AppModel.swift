@@ -10,27 +10,67 @@ final class AppModel {
     let recents: RecentsStore
     var isImporterPresented = false
     var errorMessage: String?
+    /// A copy waiting for the user to pick where it goes.
+    var pendingExport: PendingExport?
+    /// Closing would drop edits that have nowhere to be saved; ask first.
+    var isConfirmingClose = false
+
+    /// The open file, while one is open. The sample has none.
+    @ObservationIgnored private var document: SpreadsheetDocument?
+    /// A user-picked URL whose security scope we hold while its document is open.
+    @ObservationIgnored private var scopedURL: URL?
+
+    struct PendingExport {
+        let file: ExportFile
+        let type: UTType
+        let filename: String
+        /// Open the copy once written (Save a Copy), or just write it (Export).
+        let thenOpen: Bool
+        /// Close the spreadsheet once the copy is written (from the close prompt).
+        var closeAfter = false
+    }
 
     /// File types the Open panel offers.
-    static let openableTypes: [UTType] = {
-        var types: [UTType] = [.commaSeparatedText, .tabSeparatedText, .spreadsheet]
-        if let xlsx = UTType("org.openxmlformats.spreadsheetml.sheet") { types.append(xlsx) }
-        return types
-    }()
+    static let openableTypes: [UTType] = [.xlsx, .commaSeparatedText, .tabSeparatedText, .spreadsheet]
 
-    init(isUITesting: Bool = ProcessInfo.processInfo.arguments.contains("-UITestReset")) {
+    init(isUITesting: Bool = DocumentLocations.isUITesting) {
+        if isUITesting { DocumentLocations.resetForTesting() }
         recents = RecentsStore(resetForTesting: isUITesting)
     }
 
-    // MARK: Actions
+    // MARK: Opening
 
+    /// Creates "Untitled.xlsx" in the app's Documents folder and opens it.
     func newSpreadsheet() {
-        show(title: "Untitled", content: .blank)
+        let url = DocumentLocations.newFileURL(named: "Untitled")
+        let doc = SpreadsheetDocument(fileURL: url, format: .xlsx)
+        do {
+            doc.prepareNew(try WorkbookModel.makeBlank())
+        } catch {
+            errorMessage = "Couldn’t create the spreadsheet: \(error.localizedDescription)"
+            return
+        }
+        doc.save(to: url, for: .forCreating) { [weak self] ok in
+            guard let self else { return }
+            guard ok else {
+                self.errorMessage = "Couldn’t create “\(url.lastPathComponent)”: \(doc.lastSaveError ?? "the file could not be written.")"
+                return
+            }
+            self.present(doc, url: url, scoped: false)
+        }
     }
 
     func openSampleBudget() {
+        closeDocumentNow()
         recents.touchSample()
-        show(title: RecentItem.sampleName, content: .sampleBudget)
+        do {
+            let model = try WorkbookModel(title: RecentItem.sampleName, content: .sampleBudget)
+            model.fileKind = .sample
+            wire(model, document: nil)
+            openSheet = model
+        } catch {
+            errorMessage = "Couldn’t open the sample: \(error.localizedDescription)"
+        }
     }
 
     func presentOpenPanel() {
@@ -41,7 +81,7 @@ final class AppModel {
         switch result {
         case .success(let urls):
             guard let url = urls.first else { return }
-            open(url: url, bookmark: nil)
+            open(url: url)
         case .failure(let error):
             errorMessage = error.localizedDescription
         }
@@ -60,64 +100,173 @@ final class AppModel {
             var stale = false
             let url = try URL(resolvingBookmarkData: bookmark, options: BookmarkOptions.resolve,
                               relativeTo: nil, bookmarkDataIsStale: &stale)
-            open(url: url, bookmark: stale ? nil : bookmark)
+            open(url: url)
         } catch {
             errorMessage = "“\(item.name)” can no longer be opened. It may have been moved or deleted."
         }
     }
 
+    /// Opens a file in place: picked in the Open panel, from recents, or sent by another app.
+    func open(url: URL) {
+        guard let format = SpreadsheetFormat(url: url) else {
+            let ext = url.pathExtension.lowercased()
+            errorMessage = ext == "xls" || ext == "ods"
+                ? "Gridwork can’t open .\(ext) files yet. Save it as .xlsx in another app, then open that."
+                : "Gridwork can’t open .\(ext) files."
+            return
+        }
+        closeDocumentNow()
+        // Files outside our container need their security scope held for as long as they are open.
+        let scoped = url.startAccessingSecurityScopedResource()
+        let doc = SpreadsheetDocument(fileURL: url, format: format)
+        doc.open { [weak self] ok in
+            guard let self else { return }
+            guard ok, doc.engine != nil else {
+                if scoped { url.stopAccessingSecurityScopedResource() }
+                self.errorMessage = "Couldn’t open “\(url.lastPathComponent)”: \(doc.lastSaveError ?? "the file could not be read.")"
+                return
+            }
+            self.present(doc, url: url, scoped: scoped)
+        }
+    }
+
+    // MARK: Closing
+
+    /// Returns home. Edits are saved first; if they can’t be (sample, protected), asks.
     func closeSheet() {
+        guard let model = openSheet else { return }
+        if model.hasUnsavedEdits {
+            isConfirmingClose = true
+        } else {
+            closeDocumentNow()
+        }
+    }
+
+    /// Closes without asking, saving whatever can be saved.
+    func closeDocumentNow() {
+        isConfirmingClose = false
+        let model = openSheet
         openSheet = nil
+        guard let doc = document else { return }
+        document = nil
+        let scoped = scopedURL
+        scopedURL = nil
+        model.map { $0.engine.onChange = nil }
+        doc.close { [weak self] ok in
+            scoped?.stopAccessingSecurityScopedResource()
+            if !ok, doc.format.isText || !doc.isProtected {
+                self?.errorMessage = "Couldn’t save “\(doc.localizedName)”: \(doc.lastSaveError ?? "the file could not be written.") A backup of the file as it was is in Gridwork › Backups."
+            }
+        }
+    }
+
+    /// Saves now, e.g. when the app goes to the background.
+    func saveNow() {
+        guard let doc = document, doc.hasUnsavedChanges else { return }
+        doc.autosave { _ in }
+    }
+
+    // MARK: Copies
+
+    /// Prepares a copy of the open workbook for the user to place with the file exporter.
+    func saveCopy(as format: SpreadsheetFormat, thenOpen: Bool, closeAfter: Bool = false) {
+        guard let model = openSheet else { return }
+        do {
+            let data: Data
+            let type: UTType
+            switch format {
+            case .xlsx:
+                data = try model.engine.xlsxData()
+                type = .xlsx
+            case .csv, .tsv:
+                data = Data(try model.engine.delimitedText(sheet: model.sheet, delimiter: format.delimiter).utf8)
+                type = format == .csv ? .commaSeparatedText : .tabSeparatedText
+            }
+            let ext = format == .xlsx ? "xlsx" : format == .csv ? "csv" : "tsv"
+            pendingExport = PendingExport(file: ExportFile(data: data), type: type,
+                                          filename: "\(model.title).\(ext)", thenOpen: thenOpen, closeAfter: closeAfter)
+        } catch {
+            errorMessage = "Couldn’t make a copy: \(error.localizedDescription)"
+        }
+    }
+
+    func handleExport(_ result: Result<URL, Error>) {
+        let request = pendingExport
+        pendingExport = nil
+        switch result {
+        case .success(let url):
+            if request?.closeAfter == true {
+                openSheet?.hasUnsavedEdits = false
+                recordRecent(url)
+                closeDocumentNow()
+            } else if request?.thenOpen == true {
+                // Continue in the copy; the original stays as it was.
+                openSheet?.hasUnsavedEdits = false
+                open(url: url)
+            } else {
+                openSheet?.flash("Saved a copy as “\(url.lastPathComponent)”")
+            }
+        case .failure(let error):
+            if (error as NSError).code != NSUserCancelledError { errorMessage = error.localizedDescription }
+        }
     }
 
     // MARK: Private
 
-    private func show(title: String, content: WorkbookModel.Content) {
+    private func present(_ doc: SpreadsheetDocument, url: URL, scoped: Bool) {
+        guard let engine = doc.engine else { return }
+        let model: WorkbookModel
         do {
-            show(try WorkbookModel(title: title, content: content))
+            model = try WorkbookModel(title: url.deletingPathExtension().lastPathComponent, content: .workbook(engine))
         } catch {
-            errorMessage = "Couldn’t create the spreadsheet: \(error.localizedDescription)"
-        }
-    }
-
-    private func show(_ sheet: WorkbookModel) {
-        sheet.onClose = { [weak self] in self?.closeSheet() }
-        openSheet = sheet
-    }
-
-    /// Reads a user-picked file inside its security scope, so it works under the sandbox.
-    private func open(url: URL, bookmark: Data?) {
-        let scoped = url.startAccessingSecurityScopedResource()
-        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-
-        let name = url.deletingPathExtension().lastPathComponent
-        let ext = url.pathExtension.lowercased()
-        let sheet: WorkbookModel
-        do {
-            switch ext {
-            case "csv", "tsv", "txt":
-                let text = try String(contentsOf: url, encoding: .utf8)
-                let rows = DelimitedText.parse(text, separator: ext == "tsv" ? "\t" : ",")
-                sheet = try WorkbookModel(title: name, content: .rows(rows))
-            case "xlsx", "xlsm":
-                sheet = try WorkbookModel(title: name, content: .workbook(try IronCalcEngine(xlsxAt: url)))
-            default:
-                errorMessage = "Gridwork can’t open .\(ext) files yet. Save it as .xlsx or .csv and try again."
-                return
-            }
-        } catch {
+            if scoped { url.stopAccessingSecurityScopedResource() }
             errorMessage = "Couldn’t open “\(url.lastPathComponent)”: \(error.localizedDescription)"
+            doc.close(completionHandler: nil)
             return
         }
+        model.fileKind = doc.isProtected ? .protected(features: doc.unsupported) : .document(doc.format)
+        document = doc
+        scopedURL = scoped ? url : nil
+        wire(model, document: doc)
+        recordRecent(url)
+        openSheet = model
+    }
 
-        let savedBookmark = bookmark ?? (try? url.bookmarkData(options: BookmarkOptions.create,
-                                                               includingResourceValuesForKeys: nil,
-                                                               relativeTo: nil))
-        recents.record(name: name, fileExtension: ext, folder: Self.folderName(for: url), bookmark: savedBookmark)
-        show(sheet)
+    /// Connects edits to saving, and the document's news to the model.
+    private func wire(_ model: WorkbookModel, document doc: SpreadsheetDocument?) {
+        model.onClose = { [weak self] in self?.closeSheet() }
+        model.onSaveCopy = { [weak self] format, thenOpen in self?.saveCopy(as: format, thenOpen: thenOpen) }
+        let autosaves = doc != nil && !(doc?.isProtected ?? true)
+        model.engine.onChange = { [weak model, weak doc] in
+            guard let model else { return }
+            if autosaves, let doc {
+                doc.updateChangeCount(.done)
+                model.saveState = .edited
+            } else {
+                model.hasUnsavedEdits = true
+            }
+        }
+        guard let doc else { return }
+        doc.onReload = { [weak model] engine in model?.replaceEngine(engine) }
+        doc.onStateChange = { [weak model, weak doc] in
+            guard let model, let doc else { return }
+            if let error = doc.lastSaveError {
+                model.saveState = .failed(error)
+            } else {
+                model.saveState = doc.hasUnsavedChanges ? .edited : .saved
+            }
+        }
+        doc.onError = { [weak model] message in model?.flash(message) }
+    }
+
+    private func recordRecent(_ url: URL) {
+        let name = url.deletingPathExtension().lastPathComponent
+        let bookmark = try? url.bookmarkData(options: BookmarkOptions.create, includingResourceValuesForKeys: nil, relativeTo: nil)
+        recents.record(name: name, fileExtension: url.pathExtension.lowercased(), folder: Self.folderName(for: url), bookmark: bookmark)
     }
 
     private static func folderName(for url: URL) -> String {
+        if DocumentLocations.isInDocuments(url) { return "Gridwork" }
         let path = url.path
         if path.contains("/Mobile Documents/") { return "iCloud Drive" }
         let parent = url.deletingLastPathComponent().lastPathComponent
@@ -125,8 +274,21 @@ final class AppModel {
     }
 }
 
+/// Bytes handed to the system's file exporter.
+struct ExportFile: FileDocument {
+    static var readableContentTypes: [UTType] { [.xlsx, .commaSeparatedText, .tabSeparatedText] }
+    var data: Data
+
+    init(data: Data) { self.data = data }
+    init(configuration: ReadConfiguration) throws { data = configuration.file.regularFileContents ?? Data() }
+    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper { FileWrapper(regularFileWithContents: data) }
+}
+
 /// Bookmark options that keep access to user-picked files across launches.
-/// On the Mac the sandbox needs security-scoped bookmarks; iOS bookmarks carry the scope already.
+/// Under the Mac App Sandbox a bookmark must be created and resolved `.withSecurityScope`
+/// (with the files.bookmarks.app-scope entitlement). iOS has no such option: its
+/// bookmarks carry access implicitly. Either way, access is used between
+/// startAccessingSecurityScopedResource() and stopAccessingSecurityScopedResource().
 enum BookmarkOptions {
     #if targetEnvironment(macCatalyst)
     static let create: URL.BookmarkCreationOptions = [.withSecurityScope]

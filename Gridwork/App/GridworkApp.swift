@@ -16,6 +16,11 @@ struct GridworkApp: App {
                     .keyboardShortcut("n")
                 Button("Open…") { app.presentOpenPanel() }
                     .keyboardShortcut("o")
+                Button("Save a Copy…") { app.saveCopy(as: .xlsx, thenOpen: true) }
+                    .keyboardShortcut("s", modifiers: [.command, .option, .shift])
+                    .disabled(app.openSheet == nil)
+                Button("Export as CSV…") { app.saveCopy(as: .csv, thenOpen: false) }
+                    .disabled(app.openSheet == nil)
                 Button("Close Spreadsheet") { app.closeSheet() }
                     .keyboardShortcut("w", modifiers: [.command, .shift])
                     .disabled(app.openSheet == nil)
@@ -89,11 +94,14 @@ struct GridworkApp: App {
 /// Shows the home screen or the open spreadsheet, and owns the Open panel.
 struct RootView: View {
     @Bindable var app: AppModel
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         Group {
             if let sheet = app.openSheet {
                 ContentView(model: sheet)
+                    // A new workbook gets a fresh editor; the grid view holds on to its model.
+                    .id(ObjectIdentifier(sheet))
                     .transition(.opacity)
             } else {
                 HomeView(app: app)
@@ -108,7 +116,27 @@ struct RootView: View {
                       allowsMultipleSelection: false) { result in
             app.handleImport(result)
         }
-        .alert("Couldn’t Open", isPresented: Binding(
+        .fileExporter(isPresented: Binding(get: { app.pendingExport != nil }, set: { if !$0 { app.pendingExport = nil } }),
+                      document: app.pendingExport?.file,
+                      contentType: app.pendingExport?.type ?? .xlsx,
+                      defaultFilename: app.pendingExport?.filename) { result in
+            app.handleExport(result)
+        }
+        // Files opened from the Files app or Finder ("Open in Gridwork"), in place.
+        .onOpenURL { url in app.open(url: url) }
+        .onChange(of: scenePhase) { _, phase in
+            if phase != .active { app.saveNow() }
+        }
+        .confirmationDialog("Keep your changes?", isPresented: $app.isConfirmingClose, titleVisibility: .visible) {
+            Button("Save a Copy…") { app.saveCopy(as: .xlsx, thenOpen: false, closeAfter: true) }
+            Button("Discard Changes", role: .destructive) { app.closeDocumentNow() }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text(app.openSheet?.fileKind == .sample
+                 ? "The sample isn’t saved. Save a copy to keep what you changed."
+                 : "This workbook has features Gridwork can’t save yet, so the original isn’t changed. Save a copy to keep your changes.")
+        }
+        .alert("Gridwork", isPresented: Binding(
             get: { app.errorMessage != nil },
             set: { if !$0 { app.errorMessage = nil } })) {
             Button("OK", role: .cancel) {}

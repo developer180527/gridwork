@@ -22,6 +22,7 @@ use ironcalc_base::UserModel;
 
 mod commands;
 mod data;
+mod files;
 mod function_names;
 mod render;
 
@@ -143,6 +144,27 @@ pub unsafe extern "C" fn gw_workbook_save_xlsx(wb: *const GWWorkbook, path: *con
         Err(p) => {
             set_error(error, panic_message(p));
             false
+        }
+    }
+}
+
+/// Lists what an .xlsx holds that saving would lose: `{"unsupported": [names]}`.
+/// Returns null and sets `error` if the file is not a readable package.
+#[no_mangle]
+pub unsafe extern "C" fn gw_xlsx_scan(path: *const c_char, error: *mut *mut c_char) -> *mut c_char {
+    let Some(path) = from_c(path) else {
+        set_error(error, "no path".into());
+        return ptr::null_mut();
+    };
+    match catch_unwind(|| files::scan_xlsx(&path)) {
+        Ok(Ok(v)) => to_c(v.to_string()),
+        Ok(Err(e)) => {
+            set_error(error, e);
+            ptr::null_mut()
+        }
+        Err(p) => {
+            set_error(error, panic_message(p));
+            ptr::null_mut()
         }
     }
 }

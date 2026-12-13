@@ -16,6 +16,17 @@ final class IronCalcEngine {
     private let workbook: OpaquePointer
     private(set) var canUndo = false
     private(set) var canRedo = false
+    /// Bumped by every command that changes the workbook; the document autosaves on it.
+    private(set) var changeCount = 0
+    /// Called after each change.
+    var onChange: (() -> Void)?
+
+    /// Commands that only read, or that leave the saved content as it was.
+    private static let readOnly: Set<String> = [
+        "history", "reset_history", "extent", "copy", "sheets", "cell_style", "named_styles", "themes",
+        "cf_list", "names", "link", "settings", "functions", "complete", "layout", "render",
+        "region", "chart_data", "export_delimited",
+    ]
 
     /// A new, empty workbook.
     init() throws {
@@ -84,6 +95,40 @@ final class IronCalcEngine {
         if !ok { throw Self.consume(error, fallback: "Could not save the workbook") }
     }
 
+    // MARK: Files
+
+    /// The workbook as .xlsx bytes. The file is read back before it is trusted, so a
+    /// broken write fails here instead of replacing a good file.
+    func xlsxData() throws -> Data {
+        let tmp = FileManager.default.temporaryDirectory.appendingPathComponent("gridwork-\(UUID().uuidString).xlsx")
+        defer { try? FileManager.default.removeItem(at: tmp) }
+        try saveXLSX(to: tmp)
+        do {
+            _ = try IronCalcEngine(xlsxAt: tmp)
+        } catch {
+            throw EngineError(message: "The saved workbook did not read back correctly (\(error.localizedDescription)). Nothing was overwritten.")
+        }
+        return try Data(contentsOf: tmp)
+    }
+
+    /// One sheet as delimited text, cells as displayed.
+    func delimitedText(sheet: Int, delimiter: String, lineEnd: String = "\n") throws -> String {
+        try query("export_delimited", ["sheet": sheet, "delimiter": delimiter, "line_end": lineEnd], as: String.self)
+    }
+
+    /// Features in an .xlsx file that saving through IronCalc would lose.
+    static func unsupportedFeatures(inXLSXAt url: URL) throws -> [String] {
+        struct Scan: Decodable { let unsupported: [String] }
+        var error: UnsafeMutablePointer<CChar>?
+        let out = url.withUnsafeFileSystemRepresentation { path -> UnsafeMutablePointer<CChar>? in
+            guard let path else { return nil }
+            return gw_xlsx_scan(path, &error)
+        }
+        guard let out else { throw consume(error, fallback: "Could not read the workbook") }
+        defer { gw_string_free(out) }
+        return try JSONDecoder().decode(Scan.self, from: Data(bytes: out, count: strlen(out))).unsupported
+    }
+
     // MARK: Private
 
     private struct Reply<T: Decodable>: Decodable {
@@ -109,6 +154,10 @@ final class IronCalcEngine {
         let reply = try JSONDecoder().decode(Reply<T>.self, from: data)
         canUndo = reply.can_undo
         canRedo = reply.can_redo
+        if !Self.readOnly.contains(op) {
+            changeCount += 1
+            onChange?()
+        }
         return reply.result
     }
 

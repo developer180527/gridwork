@@ -58,11 +58,33 @@ enum NumberFormatPreset: String, CaseIterable, Identifiable {
 @MainActor
 @Observable
 final class WorkbookModel {
-    @ObservationIgnored let engine: IronCalcEngine
+    @ObservationIgnored private(set) var engine: IronCalcEngine
 
     var title: String
     /// Set by the app to return to the home screen.
     @ObservationIgnored var onClose: (() -> Void)?
+    /// Set by the app: writes a copy in another format; `thenOpen` switches to the copy.
+    @ObservationIgnored var onSaveCopy: ((_ format: SpreadsheetFormat, _ thenOpen: Bool) -> Void)?
+
+    // MARK: File
+
+    /// What kind of file is open, which decides how (and whether) edits are saved.
+    enum FileKind: Equatable {
+        /// The built-in sample: never saved; "Save a Copy" keeps changes.
+        case sample
+        /// A file saved automatically as it is edited.
+        case document(SpreadsheetFormat)
+        /// An .xlsx with features Gridwork would lose by saving; never written over.
+        case protected(features: [String])
+    }
+
+    enum SaveState: Equatable { case saved, edited, failed(String) }
+
+    var fileKind = FileKind.sample
+    var saveState = SaveState.saved
+    /// Edits that have nowhere to go: made to the sample or to a protected workbook.
+    var hasUnsavedEdits = false
+    var isBannerDismissed = false
 
     // MARK: Engine state, refreshed after every change
 
@@ -140,6 +162,51 @@ final class WorkbookModel {
     /// The grid shows the used range plus room to grow.
     private static let minRows = 500, minCols = 26, maxCols = 16_384, maxRows = 1_048_576
     static let lastRow = 1_048_576, lastColumn = 16_384
+
+    /// An empty workbook in the device's time zone.
+    static func makeBlank() throws -> IronCalcEngine {
+        let engine = try IronCalcEngine()
+        try useDeviceTimeZone(engine)
+        return engine
+    }
+
+    /// Fills a new engine with rows read from a CSV or TSV file.
+    nonisolated static func prepareImported(_ engine: IronCalcEngine, rows: [[String]]) throws {
+        try useDeviceTimeZone(engine)
+        try seed(engine, rows: rows)
+    }
+
+    /// Swaps in a workbook re-read from disk (it changed elsewhere), keeping the view.
+    func replaceEngine(_ new: IronCalcEngine) {
+        new.onChange = engine.onChange
+        engine.onChange = nil
+        engine = new
+        try? engine.run("reset_history")
+        renderCache.removeAll()
+        cachedNamedStyles = nil
+        chartDataCache.removeAll()
+        draft = nil
+        refresh()
+        if !sheets.indices.contains(sheet) { selectSheet(0) }
+        flash("Updated with changes made elsewhere")
+    }
+
+    /// A short line under the title: where things stand with saving.
+    var fileStatus: String {
+        switch fileKind {
+        case .sample:
+            return hasUnsavedEdits ? "Sample · changes not saved" : "Sample"
+        case .protected:
+            return hasUnsavedEdits ? "Changes not saved" : "Opened without saving"
+        case .document(let format):
+            let prefix = format.isText ? "\(format.name) · " : ""
+            switch saveState {
+            case .saved: return prefix + "Saved"
+            case .edited: return prefix + "Edited"
+            case .failed: return prefix + "Not saved"
+            }
+        }
+    }
 
     init(title: String, content: Content) throws {
         self.title = title
@@ -999,14 +1066,14 @@ final class WorkbookModel {
 
     // MARK: Starting content
 
-    private static func useDeviceTimeZone(_ engine: IronCalcEngine) throws {
+    nonisolated static func useDeviceTimeZone(_ engine: IronCalcEngine) throws {
         let id = TimeZone.current.identifier
         if let settings = try? engine.query("settings", as: EngineSettings.self), settings.timezones.contains(id) {
             try engine.run("set_timezone", ["timezone": id])
         }
     }
 
-    private static func seed(_ engine: IronCalcEngine, rows: [[String]]) throws {
+    nonisolated static func seed(_ engine: IronCalcEngine, rows: [[String]]) throws {
         let width = min(maxCols, rows.map(\.count).max() ?? 0)
         var cells: [[Any]] = []
         for (r, row) in rows.enumerated() {
