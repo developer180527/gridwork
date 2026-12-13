@@ -61,6 +61,11 @@ impl Book {
         out
     }
 
+    /// What a cell shows, formatted.
+    fn shown(&self, sheet: u32, row: i32, column: i32) -> String {
+        self.rendered(sheet, row, column).0["t"].as_str().unwrap_or_default().to_string()
+    }
+
     /// The rendered cell at (row, column) and its style.
     fn rendered(&self, sheet: u32, row: i32, column: i32) -> (Value, Value) {
         let r = self.run(json!({"op": "render", "sheet": sheet, "r0": row, "c0": column, "r1": row, "c1": column}));
@@ -1297,4 +1302,207 @@ fn new_charts_are_saved_and_read_back() {
     assert_eq!(second["series"][0]["color"], "#123456");
     let v = again.run(json!({"op": "chart_values", "id": second["id"]}));
     assert_eq!(v["series"][0]["values"], json!([3.0, 5.0]));
+}
+
+// MARK: - Pivot tables
+
+/// Region, Product, Units, Price on Sheet1!A1:D7.
+fn sales_book() -> Book {
+    let b = Book::new();
+    let rows = [
+        ["Region", "Product", "Units", "Price"],
+        ["East", "Pens", "10", "$2.50"],
+        ["West", "Pens", "5", "$2.50"],
+        ["East", "Paper", "3", "$4.00"],
+        ["East", "Pens", "2", "$2.50"],
+        ["West", "Ink", "7", "$9.00"],
+        ["North", "Paper", "", "$4.00"],
+    ];
+    for (r, row) in rows.iter().enumerate() {
+        for (c, v) in row.iter().enumerate() {
+            if !v.is_empty() {
+                b.set(0, r as i32 + 1, c as i32 + 1, v);
+            }
+        }
+    }
+    b
+}
+
+fn grid(b: &Book, sheet: u32, rows: std::ops::RangeInclusive<i32>, columns: std::ops::RangeInclusive<i32>) -> Vec<Vec<String>> {
+    rows.map(|r| columns.clone().map(|c| b.shown(sheet, r, c)).collect()).collect()
+}
+
+#[test]
+fn pivot_tables_summarize_by_rows_and_columns() {
+    let b = sales_book();
+    let made = b.run(json!({"op": "pivot_create", "area": area(0, 2, 2, 1, 1)}));
+    let (id, sheet) = (made["id"].as_u64().unwrap(), made["sheet"].as_u64().unwrap() as u32);
+    assert_eq!(sheet, 1, "on a new sheet");
+    let info = b.run(json!({"op": "pivot_info", "id": id}));
+    assert_eq!(info["source"], "Sheet1!A1:D7");
+    assert_eq!(info["fields"].as_array().unwrap().len(), 4);
+
+    b.run(json!({"op": "pivot_update", "id": id, "changes": {"rows": ["Region"], "values": [{"field": "Units"}]}}));
+    let g = grid(&b, sheet, 3..=7, 1..=2);
+    assert_eq!(
+        g,
+        vec![
+            vec!["Region", "Sum of Units"],
+            vec!["East", "15"],
+            vec!["North", "0"],
+            vec!["West", "12"],
+            vec!["Grand Total", "27"],
+        ]
+    );
+
+    // Products across, two levels down, a count, and a hidden region.
+    b.run(json!({"op": "pivot_update", "id": id, "changes": {
+        "rows": ["Region"], "columns": ["Product"],
+        "values": [{"field": "Units", "summary": "count"}],
+        "hidden": {"Region": ["North"]}}}));
+    let g = grid(&b, sheet, 3..=7, 1..=5);
+    assert_eq!(g[0][0], "Count of Units");
+    assert_eq!(g[0][1], "Product");
+    assert_eq!(g[1], vec!["Region", "Ink", "Paper", "Pens", "Grand Total"]);
+    assert_eq!(g[2], vec!["East", "", "1", "2", "3"]);
+    assert_eq!(g[3], vec!["West", "1", "", "1", "2"]);
+    assert_eq!(g[4], vec!["Grand Total", "1", "1", "3", "5"]);
+    assert_eq!(b.shown(sheet, 8, 1), "", "the old, longer result is cleared");
+
+    // Undo takes back the change, cells and all.
+    b.run(json!({"op": "undo"}));
+    assert_eq!(b.shown(sheet, 7, 1), "Grand Total");
+    assert_eq!(b.shown(sheet, 4, 2), "15");
+}
+
+#[test]
+fn pivot_subtotals_filters_and_refresh() {
+    let b = sales_book();
+    let made = b.run(json!({"op": "pivot_create", "area": area(0, 1, 1, 4, 7)}));
+    let (id, sheet) = (made["id"].as_u64().unwrap(), made["sheet"].as_u64().unwrap() as u32);
+    b.run(json!({"op": "pivot_update", "id": id, "changes": {
+        "rows": ["Region", "Product"], "values": [{"field": "Units"}, {"field": "Price", "summary": "average"}],
+        "filters": ["Product"]}}));
+    // A field is in one area at a time: rows, then columns, then filters.
+    let info = b.run(json!({"op": "pivot_info", "id": id}));
+    assert_eq!(info["pivot"]["filters"], json!([]));
+    assert_eq!(info["pivot"]["rows"], json!(["Region", "Product"]));
+
+    // Two values: a "Values" row above their names, as Excel lays it out.
+    assert_eq!(b.shown(sheet, 3, 3), "Values");
+    let g = grid(&b, sheet, 4..=13, 1..=4);
+    assert_eq!(g[0], vec!["Region", "Product", "Sum of Units", "Average of Price"]);
+    assert_eq!(g[1], vec!["East", "Paper", "3", "$4.00"]);
+    assert_eq!(g[2], vec!["", "Pens", "12", "$2.50"]);
+    assert_eq!(g[3], vec!["East Total", "", "15", "$3.00"]);
+    assert_eq!(g[g.len() - 1][0], "Grand Total");
+
+    // A report filter above the table.
+    b.run(json!({"op": "pivot_update", "id": id, "changes": {"rows": ["Region"], "filters": ["Product"], "values": [{"field": "Units"}], "hidden": {"Product": ["Ink", "Paper"]}}}));
+    assert_eq!(grid(&b, sheet, 3..=3, 1..=2), vec![vec!["Product", "Pens"]]);
+    assert_eq!(b.shown(sheet, 5, 1), "Region");
+    assert_eq!(b.shown(sheet, 6, 2), "12");
+
+    // Editing the data changes nothing until a refresh.
+    b.set(0, 2, 3, "100");
+    assert_eq!(b.shown(sheet, 6, 2), "12");
+    b.run(json!({"op": "pivot_refresh"}));
+    assert_eq!(b.shown(sheet, 6, 2), "102");
+
+    // The source follows rows inserted above it.
+    b.run(json!({"op": "insert_rows", "sheet": 0, "row": 1, "count": 2}));
+    let info = b.run(json!({"op": "pivot_info", "id": id}));
+    assert_eq!(info["source"], "Sheet1!A3:D9");
+    b.run(json!({"op": "pivot_refresh", "id": id}));
+    assert_eq!(b.shown(sheet, 6, 2), "102");
+
+    // Data in the way is refused, and nothing changes.
+    b.set(sheet, 4, 3, "keep me");
+    assert!(b.fails(json!({"op": "pivot_update", "id": id, "changes": {"rows": ["Region", "Product"], "filters": []}})));
+    assert_eq!(b.shown(sheet, 4, 3), "keep me");
+    assert_eq!(b.shown(sheet, 3, 1), "Product");
+    assert_eq!(b.shown(sheet, 6, 2), "102");
+
+    b.run(json!({"op": "pivot_delete", "id": id}));
+    assert_eq!(b.shown(sheet, 5, 1), "");
+}
+
+#[test]
+fn pivot_tables_are_saved_as_excel_parts_and_read_back() {
+    let b = sales_book();
+    let made = b.run(json!({"op": "pivot_create", "area": area(0, 1, 1, 1, 1)}));
+    let (id, sheet) = (made["id"].clone(), made["sheet"].as_u64().unwrap() as u32);
+    b.run(json!({"op": "pivot_update", "id": id, "changes": {
+        "rows": ["Region"], "columns": ["Product"], "filters": [],
+        "values": [{"field": "Units"}, {"field": "Price", "summary": "max", "name": "Top price"}],
+        "hidden": {"Region": ["North"]}, "grand_column": false}}));
+    // A second one, with a report filter showing one item, on the data's sheet.
+    let second = b.run(json!({"op": "pivot_create", "area": area(0, 1, 1, 1, 1), "at": [0, 1, 7]}));
+    b.run(json!({"op": "pivot_update", "id": second["id"], "changes": {
+        "rows": ["Product"], "filters": ["Region"], "values": [{"field": "Units", "summary": "count"}],
+        "hidden": {"Region": ["North", "West"]}}}));
+    assert_eq!(b.shown(0, 1, 8), "East");
+
+    let (parts, again) = save_and_reopen(&b, "pivot_new");
+    let wb = part(&parts, "xl/workbook.xml");
+    assert!(wb.contains("<pivotCaches><pivotCache cacheId=\"1\" r:id="), "{wb}");
+    let tables: Vec<&String> = parts.keys().filter(|k| k.starts_with("xl/pivotTables/pivotTable") && k.ends_with(".xml")).collect();
+    assert_eq!(tables.len(), 2);
+    let all: String = tables.iter().map(|k| part(&parts, k)).collect();
+    assert!(all.contains("<dataField name=\"Top price\" fld=\"3\" subtotal=\"max\""), "{all}");
+    assert!(all.contains("<item h=\"1\" x=\"1\"/>"), "North is hidden");
+    assert!(all.contains("colGrandTotals=\"0\""), "no grand total column");
+    assert!(all.contains("<pageField fld=\"0\" item=\"0\" hier=\"-1\"/>"), "{all}");
+    let caches: String = parts.keys().filter(|k| k.starts_with("xl/pivotCache/")).map(|k| part(&parts, k)).collect();
+    assert!(caches.contains("<worksheetSource ref=\"A1:D7\" sheet=\"Sheet1\"/>"), "{caches}");
+    assert!(caches.contains("<s v=\"East\"/><s v=\"North\"/><s v=\"West\"/>"));
+    assert!(caches.contains("refreshOnLoad=\"1\""));
+
+    let read = |id: &Value| again.run(json!({"op": "pivot_info", "id": id}))["pivot"].clone();
+    // Read sheet by sheet: the one on the data's sheet comes first.
+    let p = read(&json!(2));
+    assert_eq!(p["name"], "PivotTable1");
+    assert_eq!(p["rows"], json!(["Region"]));
+    assert_eq!(p["columns"], json!(["Product"]));
+    assert_eq!(p["values"][1], json!({"field": "Price", "summary": "max", "name": "Top price"}));
+    assert_eq!(p["hidden"], json!({"Region": ["North"]}));
+    assert_eq!((p["grand_column"].clone(), p["grand_row"].clone()), (json!(false), json!(true)));
+    let q = read(&json!(1));
+    assert_eq!(q["filters"], json!(["Region"]));
+    assert_eq!(q["hidden"], json!({"Region": ["North", "West"]}));
+    assert_eq!((q["row"].clone(), q["column"].clone()), (json!(1), json!(7)));
+
+    // Refreshing the read-back pivot gives the same cells.
+    let before = grid(&again, sheet, 3..=8, 1..=7);
+    again.run(json!({"op": "pivot_refresh"}));
+    assert_eq!(grid(&again, sheet, 3..=8, 1..=7), before);
+
+    // Saved again, its parts are replaced, not added to.
+    let (parts, _) = save_and_reopen(&again, "pivot_again");
+    assert_eq!(parts.keys().filter(|k| k.starts_with("xl/pivotTables/") && k.ends_with(".xml") && !k.contains("_rels")).count(), 2);
+    assert_eq!(part(&parts, "xl/workbook.xml").matches("<pivotCache ").count(), 2);
+}
+
+#[test]
+fn pivot_tables_written_by_another_program_are_taken_over() {
+    // Saved by LibreOffice from Gridwork's own: one shared cache with its records.
+    let path = corpus("pivots_libreoffice.xlsx");
+    assert_eq!(scan(&path)["unsupported"], json!([]));
+    let b = open_corpus("pivots_libreoffice.xlsx");
+    let on = |sheet: u32| b.run(json!({"op": "layout", "sheet": sheet}))["pivots"].as_array().unwrap().len();
+    assert_eq!((on(0), on(1)), (1, 1));
+    let filtered = b.run(json!({"op": "pivot_info", "id": 1}))["pivot"].clone();
+    assert_eq!(filtered["filters"], json!(["Region"]));
+    assert_eq!(filtered["hidden"], json!({"Region": ["North", "West"]}));
+    assert_eq!(filtered["values"][0]["summary"], "count");
+    let mut before = grid(&b, 0, 1..=6, 7..=8);
+    assert_eq!(before[5][0], "Total Result", "LibreOffice's words");
+    before[5][0] = "Grand Total".into();
+    b.run(json!({"op": "pivot_refresh", "id": 1}));
+    assert_eq!(grid(&b, 0, 1..=6, 7..=8), before, "refreshing gives what the file showed");
+
+    // Saved by Gridwork, the records part and the shared cache are replaced by its own.
+    let (parts, _) = save_and_reopen(&b, "pivot_lo");
+    assert!(!parts.keys().any(|k| k.contains("pivotCacheRecords")));
+    assert_eq!(parts.keys().filter(|k| k.starts_with("xl/pivotCache/pivotCacheDefinition")).count(), 2);
 }

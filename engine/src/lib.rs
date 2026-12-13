@@ -22,6 +22,8 @@ use ironcalc_base::UserModel;
 
 mod charts;
 mod charts_file;
+mod pivots;
+mod pivots_file;
 mod commands;
 mod data;
 mod files;
@@ -180,6 +182,9 @@ pub unsafe extern "C" fn gw_workbook_save_xlsx(wb: *const GWWorkbook, path: *con
         tables_file::write(&mut parts, model, &data, original)?;
         if original.is_some() || !data.charts.is_empty() {
             charts_file::write(&mut parts, &wb.model, &data, original)?;
+        }
+        if original.is_some() || !data.pivots.is_empty() {
+            pivots_file::write(&mut parts, &wb.model, &data, original)?;
         }
         std::fs::write(&path, xmlparts::write_zip(&parts)?).map_err(|e| e.to_string())
     };

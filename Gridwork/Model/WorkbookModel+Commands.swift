@@ -78,8 +78,9 @@ extension WorkbookModel {
             PaletteCommand(name: "Open link", group: "Links", shortcut: "⌘-click") { self.openLink() },
             PaletteCommand(name: "Remove link", group: "Links", shortcut: "") { self.removeLink() },
 
-            // Not built yet
-            PaletteCommand(name: "Create pivot table", group: "Insert", shortcut: "") { self.planned("Pivot tables") },
+            // Pivot tables
+            PaletteCommand(name: "Create pivot table", group: "Data", shortcut: "") { self.createPivot() },
+            PaletteCommand(name: "Refresh all pivot tables", group: "Data", shortcut: "") { self.refreshPivots() },
 
             // Data
             PaletteCommand(name: "Sort ascending", group: "Data", shortcut: "") { self.quickSort(ascending: true) },

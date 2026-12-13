@@ -447,7 +447,7 @@ struct ChartInspector: View {
 }
 
 /// A text field that changes the chart once, when editing ends, not on every key.
-private struct CommitField: View {
+struct CommitField: View {
     let prompt: String
     let text: String
     let id: String

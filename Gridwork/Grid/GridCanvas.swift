@@ -116,6 +116,22 @@ final class GridCanvas: UIView {
             }
         }
 
+        // Pivot tables: a placeholder until they have fields, an outline around the active one.
+        for spot in model.layout.pivots {
+            let cells = spot.cells
+            guard cells.maxRow >= pane.rows.lowerBound, cells.minRow <= pane.rows.upperBound,
+                  cells.maxCol >= pane.cols.lowerBound, cells.minCol <= pane.cols.upperBound else { continue }
+            let r = vp.rect(CellAddress(row: cells.minRow, col: cells.minCol)).union(vp.rect(CellAddress(row: cells.maxRow, col: cells.maxCol)))
+            if spot.empty {
+                drawPivotPlaceholder(spot.name, in: r.insetBy(dx: 2, dy: 2), ctx: ctx)
+            } else if model.activePivot?.id == spot.id {
+                let p = UIBezierPath(rect: r.insetBy(dx: -1, dy: -1))
+                UIColor.systemGreen.withAlphaComponent(0.7).setStroke()
+                p.lineWidth = 1.5
+                p.stroke()
+            }
+        }
+
         // Find matches
         if !model.findHighlights.isEmpty {
             ctx.saveGState()
@@ -487,6 +503,26 @@ final class GridCanvas: UIView {
     }
 
     /// A cell's rect, or its whole merged block's if it anchors one.
+    private func drawPivotPlaceholder(_ name: String, in r: CGRect, ctx: CGContext) {
+        let p = UIBezierPath(roundedRect: r, cornerRadius: 6)
+        UIColor.secondarySystemBackground.setFill()
+        p.fill()
+        UIColor.separator.setStroke()
+        p.lineWidth = 1
+        p.setLineDash([5, 4], count: 2, phase: 0)
+        p.stroke()
+        let para = NSMutableParagraphStyle()
+        para.alignment = .center
+        let title = NSAttributedString(string: name + "\n", attributes: [.font: UIFont.systemFont(ofSize: 15, weight: .semibold), .foregroundColor: UIColor.label, .paragraphStyle: para])
+        let hint = NSAttributedString(string: "Pick fields in the inspector to build the report.", attributes: [.font: UIFont.systemFont(ofSize: 12), .foregroundColor: UIColor.secondaryLabel, .paragraphStyle: para])
+        let text = NSMutableAttributedString(attributedString: title)
+        text.append(hint)
+        let box = r.insetBy(dx: 12, dy: 0)
+        let size = text.boundingRect(with: CGSize(width: box.width, height: .greatestFiniteMagnitude), options: [.usesLineFragmentOrigin], context: nil).size
+        text.draw(with: CGRect(x: box.minX, y: max(box.minY + 8, box.minY + min(80, (box.height - size.height) / 2)), width: box.width, height: size.height + 2),
+                  options: [.usesLineFragmentOrigin], context: nil)
+    }
+
     private func cellRect(_ a: CellAddress, vp: GridViewport, merges: [CellRange]) -> CGRect {
         if let m = merges.first(where: { $0.anchor == a }) { return vp.rect(m) }
         return vp.rect(a)

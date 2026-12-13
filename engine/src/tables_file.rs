@@ -69,6 +69,7 @@ pub fn read(parts: &Parts, model: &Model) -> State {
     }
     state.next_id = state.tables.iter().map(|t| t.id).max().unwrap_or(0);
     state.charts = crate::charts_file::read(parts, model);
+    state.pivots = crate::pivots_file::read(parts, model);
     state
 }
 

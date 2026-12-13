@@ -18,7 +18,7 @@ struct SelectionStats {
 }
 
 enum InspectorTab: String, CaseIterable, Identifiable {
-    case cell = "Cell", chart = "Chart", sheet = "Sheet", workbook = "Workbook"
+    case cell = "Cell", chart = "Chart", pivot = "Pivot", sheet = "Sheet", workbook = "Workbook"
     var id: String { rawValue }
 }
 
@@ -155,6 +155,7 @@ final class WorkbookModel {
     var chartToReveal: Int?
     /// Chart data by chart, with the revision it was read at.
     @ObservationIgnored var chartDataCache: [Int: (revision: Int, data: ChartData)] = [:]
+    @ObservationIgnored var pivotInfoCache: [Int: (revision: Int, info: PivotInfo)] = [:]
 
     /// Requests focus moves between the grid and the formula bar.
     private(set) var focusFormulaBarToken = 0
@@ -210,6 +211,7 @@ final class WorkbookModel {
         renderCache.removeAll()
         cachedNamedStyles = nil
         chartDataCache.removeAll()
+        pivotInfoCache.removeAll()
         draft = nil
         refresh()
         if !sheets.indices.contains(sheet) { selectSheet(0) }
@@ -999,6 +1001,7 @@ final class WorkbookModel {
         if !sheets.indices.contains(sheet) { sheet = max(0, sheets.count - 1) }
         if let l = try? engine.query("layout", ["sheet": sheet], as: SheetLayout.self) { layout = l }
         dropMissingChartSelection()
+        if inspectorTab == .pivot && activePivot == nil { inspectorTab = .cell }
         rebuildGeometry()
         canUndo = engine.canUndo
         canRedo = engine.canRedo

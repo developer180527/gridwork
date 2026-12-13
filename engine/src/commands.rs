@@ -161,6 +161,17 @@ pub enum Command {
     /// What to draw: categories, and each series' name, values and number format.
     ChartValues { id: u32 },
 
+    // Pivot tables (pivots.rs).
+    /// An empty pivot table of a block of data (a single cell: the data around it; in a
+    /// table: the table), at `at` = [sheet, row, column] or on a new sheet. Returns `{id, sheet}`.
+    PivotCreate { area: Area, #[serde(default)] at: Option<(u32, i32, i32)> },
+    PivotUpdate { id: u32, changes: crate::pivots::Changes },
+    /// Recomputes one pivot table, or all of them. Returns `{problems: [text]}`.
+    PivotRefresh { #[serde(default)] id: Option<u32> },
+    PivotDelete { id: u32 },
+    /// `{pivot, fields: [{name, items, numeric}], problem, source}`.
+    PivotInfo { id: u32 },
+
     // Find and replace (find.rs)
     /// Matching cells in search order, from `sheet` (and on through the others with
     /// `all_sheets`), or only within `within`.
@@ -655,6 +666,11 @@ pub fn run(model: &mut UserModel<'static>, command: Command) -> Result<Value, St
         ChartDelete { id } => crate::charts::delete(model, id)?,
         ChartDuplicate { id } => crate::charts::duplicate(model, id)?,
         ChartValues { id } => crate::charts::values(model, id)?,
+        PivotCreate { area, at } => crate::pivots::create(model, &area, at)?,
+        PivotUpdate { id, changes } => crate::pivots::update(model, id, changes)?,
+        PivotRefresh { id } => crate::pivots::refresh(model, id)?,
+        PivotDelete { id } => crate::pivots::delete(model, id)?,
+        PivotInfo { id } => crate::pivots::info(model, id)?,
 
         Find { sheet, options, within, limit } => crate::find::find(model, sheet, &options, within, limit)?,
         Replace { options, replacement, cells } => crate::find::replace(model, &options, &replacement, &cells)?,

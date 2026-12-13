@@ -202,6 +202,7 @@ pub fn layout(model: &UserModel, sheet: u32) -> Result<Value, String> {
         "max_column": max_column,
         "data": crate::tables::layout_info(model, sheet), "validations": crate::validation::layout_info(model, sheet),
         "charts": crate::charts::layout_info(model, sheet),
+        "pivots": crate::pivots::layout_info(model, sheet),
     }))
 }
 

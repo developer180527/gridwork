@@ -185,6 +185,9 @@ pub struct State {
     /// Charts (charts.rs).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub charts: Vec<crate::charts::Chart>,
+    /// Pivot tables (pivots.rs).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub pivots: Vec<crate::pivots::Pivot>,
 }
 
 impl State {
@@ -206,7 +209,7 @@ impl State {
     }
 
     pub fn is_empty(&self) -> bool {
-        self.filters.is_empty() && self.tables.is_empty() && self.validations.is_empty() && self.charts.is_empty()
+        self.filters.is_empty() && self.tables.is_empty() && self.validations.is_empty() && self.charts.is_empty() && self.pivots.is_empty()
     }
 
     /// Records the state now, for commands of other modules.
@@ -324,6 +327,7 @@ pub fn after(model: &mut UserModel, before: State, effect: Effect, names_before:
     let names_now = crate::validation::names(model);
     crate::validation::follow(&mut state, &effect, names_before, &names_now);
     crate::charts::follow(&mut state, &effect, names_before, &names_now);
+    crate::pivots::follow(&mut state, &effect, names_before, &names_now);
     match effect {
         Effect::Rows { sheet, at, count } => {
             // Deleting a table's header row removes the table; its cells stay.

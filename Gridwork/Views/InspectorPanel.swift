@@ -8,7 +8,9 @@ struct InspectorPanel: View {
     var body: some View {
         VStack(spacing: 0) {
             Picker("Inspector", selection: $model.inspectorTab) {
-                ForEach(InspectorTab.allCases.filter { $0 != .chart || model.selectedChartID != nil }) { Text($0.rawValue).tag($0) }
+                ForEach(InspectorTab.allCases.filter { ($0 != .chart || model.selectedChartID != nil) && ($0 != .pivot || model.activePivot != nil) }) {
+                    Text($0.rawValue).tag($0)
+                }
             }
             .pickerStyle(.segmented)
             .labelsHidden()
@@ -22,6 +24,12 @@ struct InspectorPanel: View {
                     case .chart:
                         if let spec = model.selectedChart {
                             ChartInspector(model: model, spec: spec)
+                        } else {
+                            CellInspector(model: model)
+                        }
+                    case .pivot:
+                        if let spot = model.activePivot {
+                            PivotInspector(model: model, spot: spot)
                         } else {
                             CellInspector(model: model)
                         }

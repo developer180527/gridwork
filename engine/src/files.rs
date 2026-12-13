@@ -10,12 +10,10 @@ use ironcalc_base::UserModel;
 
 /// Parts of the package that saving cannot keep right. Everything else a workbook
 /// holds is carried over from the original file when it is saved (see preserve.rs);
-/// these either point at cells from places that are not moved with edits (pivot
-/// caches, slicers), need data IronCalc rewrites (links to other workbooks), or are
+/// these either point at cells from places that are not moved with edits (slicers),
+/// need data IronCalc rewrites (links to other workbooks), or are
 /// sheets IronCalc does not keep.
 const UNSUPPORTED_PARTS: &[(&str, &str)] = &[
-    ("xl/pivotTables/", "Pivot tables"),
-    ("xl/pivotCache/", "Pivot tables"),
     ("xl/externalLinks/", "Links to other workbooks"),
     ("xl/slicers/", "Slicers"),
     ("xl/slicerCaches/", "Slicers"),
@@ -41,9 +39,11 @@ pub fn scan_xlsx(path: &str) -> Result<Value, String> {
     let file = std::fs::File::open(path).map_err(|e| e.to_string())?;
     let mut archive = zip::ZipArchive::new(file).map_err(|e| format!("not an xlsx file: {e}"))?;
     let mut found = BTreeSet::new();
+    let mut pivots = false;
     for i in 0..archive.len() {
         let mut entry = archive.by_index(i).map_err(|e| e.to_string())?;
         let name = entry.name().map_err(|e| e.to_string())?.to_string();
+        pivots |= name.starts_with("xl/pivotTables/") || name.starts_with("xl/pivotCache/");
         for (prefix, feature) in UNSUPPORTED_PARTS {
             if name.starts_with(prefix) {
                 found.insert(*feature);
@@ -62,6 +62,13 @@ pub fn scan_xlsx(path: &str) -> Result<Value, String> {
             if xml.contains(tag) {
                 found.insert(*feature);
             }
+        }
+    }
+    // Pivot tables are kept when Gridwork can redo every one of them.
+    if pivots {
+        let parts = crate::xmlparts::read_zip(&std::fs::read(path).map_err(|e| e.to_string())?)?;
+        if !crate::pivots_file::understood(&parts) {
+            found.insert("Pivot tables");
         }
     }
     Ok(json!({ "unsupported": found.into_iter().collect::<Vec<_>>() }))

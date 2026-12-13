@@ -71,6 +71,8 @@ struct SheetLayout: Decodable {
     let validations: [ValidationArea]
     /// Charts on the sheet.
     let charts: [ChartSpec]
+    /// Pivot tables on the sheet.
+    let pivots: [PivotSpot]
 
     static let empty = SheetLayout()
 
@@ -81,6 +83,7 @@ struct SheetLayout: Decodable {
         data = SheetData(tables: [], filters: [])
         validations = []
         charts = []
+        pivots = []
     }
 }
 

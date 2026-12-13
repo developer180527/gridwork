@@ -34,21 +34,21 @@ const ANCHORS: &[&str] = &["twoCellAnchor", "oneCellAnchor", "absoluteAnchor"];
 
 // MARK: - A small element tree
 
-struct Tree<'a> {
-    xml: &'a str,
-    els: Vec<Span>,
+pub(crate) struct Tree<'a> {
+    pub(crate) xml: &'a str,
+    pub(crate) els: Vec<Span>,
 }
 
 impl<'a> Tree<'a> {
-    fn new(xml: &'a str) -> Option<Tree<'a>> {
+    pub(crate) fn new(xml: &'a str) -> Option<Tree<'a>> {
         Some(Tree { xml, els: all_elements(xml).ok()? })
     }
 
-    fn name(&self, i: usize) -> &str {
+    pub(crate) fn name(&self, i: usize) -> &str {
         local(&self.els[i].name)
     }
 
-    fn kids(&self, i: usize) -> Vec<usize> {
+    pub(crate) fn kids(&self, i: usize) -> Vec<usize> {
         let mut out = Vec::new();
         let end = self.els[i].end;
         let mut j = i + 1;
@@ -63,33 +63,33 @@ impl<'a> Tree<'a> {
         out
     }
 
-    fn kid(&self, i: usize, name: &str) -> Option<usize> {
+    pub(crate) fn kid(&self, i: usize, name: &str) -> Option<usize> {
         self.kids(i).into_iter().find(|&k| self.name(k) == name)
     }
 
-    fn path(&self, i: usize, names: &[&str]) -> Option<usize> {
+    pub(crate) fn path(&self, i: usize, names: &[&str]) -> Option<usize> {
         names.iter().try_fold(i, |at, n| self.kid(at, n))
     }
 
-    fn descendants(&self, i: usize, name: &str) -> Vec<usize> {
+    pub(crate) fn descendants(&self, i: usize, name: &str) -> Vec<usize> {
         let end = self.els[i].end;
         (i + 1..self.els.len()).take_while(|&j| self.els[j].start < end).filter(|&j| self.name(j) == name).collect()
     }
 
-    fn attr(&self, i: usize, name: &str) -> Option<String> {
+    pub(crate) fn attr(&self, i: usize, name: &str) -> Option<String> {
         attr(&self.xml[self.els[i].start..self.els[i].tag_end], name)
     }
 
     /// An attribute by local name, whatever its prefix ("r:id").
-    fn attr_local(&self, i: usize, name: &str) -> Option<String> {
+    pub(crate) fn attr_local(&self, i: usize, name: &str) -> Option<String> {
         attrs(&self.xml[self.els[i].start..self.els[i].tag_end]).into_iter().find(|(k, _)| local(k) == name).map(|(_, v)| v)
     }
 
-    fn val(&self, i: usize) -> Option<String> {
+    pub(crate) fn val(&self, i: usize) -> Option<String> {
         self.attr(i, "val")
     }
 
-    fn text(&self, i: usize) -> String {
+    pub(crate) fn text(&self, i: usize) -> String {
         let e = &self.els[i];
         if e.tag_end == e.end {
             return String::new();
@@ -98,7 +98,7 @@ impl<'a> Tree<'a> {
         unescape(self.xml.get(e.tag_end..close).unwrap_or_default())
     }
 
-    fn on(&self, i: usize, name: &str) -> Option<bool> {
+    pub(crate) fn on(&self, i: usize, name: &str) -> Option<bool> {
         let k = self.kid(i, name)?;
         Some(self.val(k).map_or(true, |v| v == "1" || v == "true"))
     }
