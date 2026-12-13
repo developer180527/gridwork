@@ -4,6 +4,11 @@ extension WorkbookModel {
     /// Everything the command palette can run. Names are what users search for.
     var commands: [PaletteCommand] {
         var list: [PaletteCommand] = [
+            // File
+            PaletteCommand(name: "Save", group: "File", shortcut: "⌘S") { self.onSave?() },
+            PaletteCommand(name: "Save a copy…", group: "File", shortcut: "⌥⇧⌘S") { self.onSaveCopy?(.xlsx, true) },
+            PaletteCommand(name: "Export as CSV…", group: "File", shortcut: "") { self.onSaveCopy?(.csv, false) },
+
             // Edit
             PaletteCommand(name: "Undo", group: "Edit", shortcut: "⌘Z") { self.undo() },
             PaletteCommand(name: "Redo", group: "Edit", shortcut: "⇧⌘Z") { self.redo() },

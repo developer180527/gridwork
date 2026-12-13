@@ -65,6 +65,15 @@ struct TopBar: View {
 
             HStack(spacing: 8) {
                 Button {
+                    model.onSave?()
+                } label: {
+                    Image(systemName: "square.and.arrow.down")
+                        .frame(width: 40, height: 36)
+                }
+                .accessibilityLabel("Save")
+                .accessibilityIdentifier("editor.save")
+                .help("Save (⌘S)")
+                Button {
                     withAnimation(.snappy) { model.isInspectorOpen.toggle() }
                 } label: {
                     Image(systemName: "sidebar.right")

@@ -16,6 +16,9 @@ struct GridworkApp: App {
                     .keyboardShortcut("n")
                 Button("Open…") { app.presentOpenPanel() }
                     .keyboardShortcut("o")
+                Button("Save") { app.save() }
+                    .keyboardShortcut("s")
+                    .disabled(app.openSheet == nil)
                 Button("Save a Copy…") { app.saveCopy(as: .xlsx, thenOpen: true) }
                     .keyboardShortcut("s", modifiers: [.command, .option, .shift])
                     .disabled(app.openSheet == nil)

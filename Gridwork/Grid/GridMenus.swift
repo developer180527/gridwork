@@ -163,8 +163,8 @@ enum GridMenus {
                 action("Column Right", "arrow.right.to.line") { m.insertColumns(left: false) },
             ]),
             UIMenu(title: "Delete", image: UIImage(systemName: "minus.square"), children: [
-                action("Rows", "rectangle.split.1x2", destructive: true) { m.deleteRows() },
-                action("Columns", "rectangle.split.2x1", destructive: true) { m.deleteColumns() },
+                action("Rows", "rectangle.topthird.inset.filled", destructive: true) { m.deleteRows() },
+                action("Columns", "rectangle.leftthird.inset.filled", destructive: true) { m.deleteColumns() },
             ]),
         ])
     }

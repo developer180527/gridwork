@@ -65,6 +65,8 @@ final class WorkbookModel {
     @ObservationIgnored var onClose: (() -> Void)?
     /// Set by the app: writes a copy in another format; `thenOpen` switches to the copy.
     @ObservationIgnored var onSaveCopy: ((_ format: SpreadsheetFormat, _ thenOpen: Bool) -> Void)?
+    /// Saves now, or offers a copy when the file isn't written over (sample, protected, .xls).
+    @ObservationIgnored var onSave: (() -> Void)?
 
     // MARK: File
 
@@ -920,7 +922,7 @@ final class WorkbookModel {
             switch e {
             case .functionName(let prefix) where !prefix.isEmpty:
                 let p = prefix.uppercased()
-                result.functions = Array(functionNames.filter { $0.hasPrefix(p) }.prefix(8))
+                result.functions = FunctionRanking.rank(p, in: functionNames)
             case .argument(let function, let index):
                 result.argument = (function, index)
             default:
@@ -935,6 +937,7 @@ final class WorkbookModel {
         let text = editingText
         let head = text.prefix(max(0, min(replaceFrom, text.count)))
         draft = head + function + "("
+        FunctionRanking.recordUse(function)
     }
 
     // MARK: Messages

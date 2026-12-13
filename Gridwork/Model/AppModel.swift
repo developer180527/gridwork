@@ -36,6 +36,7 @@ final class AppModel {
     init(isUITesting: Bool = DocumentLocations.isUITesting) {
         if isUITesting {
             DocumentLocations.resetForTesting()
+            UserDefaults.standard.removeObject(forKey: "functionUses")
             // UI tests wait for the app to go idle before each step. Some system controls
             // (the glass highlight of segmented controls) can keep that wait going for a
             // minute, so tests run without animations.
@@ -178,6 +179,26 @@ final class AppModel {
         }
     }
 
+    /// The Save command: writes the file now, or, for one that is never written over
+    /// (the sample, a protected workbook, an .xls), offers to save a copy as .xlsx.
+    func save() {
+        guard let model = openSheet else { return }
+        if model.draft != nil { model.commit() }
+        guard let doc = document, !doc.isProtected else {
+            saveCopy(as: .xlsx, thenOpen: true)
+            return
+        }
+        doc.save(to: doc.fileURL, for: .forOverwriting) { [weak model, weak doc] ok in
+            guard let model else { return }
+            if ok {
+                model.saveState = .saved
+                model.flash("Saved")
+            } else {
+                model.flash("Couldn’t save: \(doc?.lastSaveError ?? "the file could not be written.")")
+            }
+        }
+    }
+
     /// Saves now, e.g. when the app goes to the background.
     func saveNow() {
         guard let doc = document, doc.hasUnsavedChanges else { return }
@@ -257,6 +278,7 @@ final class AppModel {
     private func wire(_ model: WorkbookModel, document doc: SpreadsheetDocument?) {
         model.onClose = { [weak self] in self?.closeSheet() }
         model.onSaveCopy = { [weak self] format, thenOpen in self?.saveCopy(as: format, thenOpen: thenOpen) }
+        model.onSave = { [weak self] in self?.save() }
         let autosaves = doc != nil && !(doc?.isProtected ?? true)
         model.engine.onChange = { [weak model, weak doc] in
             guard let model else { return }
