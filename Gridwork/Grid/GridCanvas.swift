@@ -120,6 +120,17 @@ final class GridCanvas: UIView {
             }
         }
 
+        // The selected chart's data
+        if let r = model.chartRangeHighlight, let part = clipped(r, to: pane) {
+            let rect = vp.rect(part).insetBy(dx: 1, dy: 1)
+            UIColor.systemTeal.withAlphaComponent(0.08).setFill()
+            ctx.fill(rect)
+            let p = UIBezierPath(rect: rect)
+            p.lineWidth = 2
+            UIColor.systemTeal.setStroke()
+            p.stroke()
+        }
+
         // Cut marquee
         if let cut = model.cutMark, cut.sheet == model.sheet, let part = clipped(cut.range, to: pane) {
             let p = UIBezierPath(rect: vp.rect(part).insetBy(dx: 1, dy: 1))

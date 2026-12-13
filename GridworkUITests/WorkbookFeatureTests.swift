@@ -7,11 +7,11 @@ final class WorkbookFeatureTests: GridworkUITestCase {
     // MARK: Helpers
 
     /// Runs a command palette entry by its exact name.
-    func run(_ command: String, file: StaticString = #filePath, line: UInt = #line) {
+    func run(_ command: String, search: String? = nil, file: StaticString = #filePath, line: UInt = #line) {
         app.buttons["editor.paletteButton"].press()
         let field = app.textFields["palette.field"]
         XCTAssertTrue(field.waitForExistence(timeout: 5), file: file, line: line)
-        field.enter(command)
+        field.enter(search ?? command)
         let entry = app.buttons["palette.\(command)"]
         XCTAssertTrue(entry.waitForExistence(timeout: 5), "No palette command “\(command)”", file: file, line: line)
         entry.press()
@@ -130,5 +130,56 @@ final class WorkbookFeatureTests: GridworkUITestCase {
         XCTAssertTrue(suggestion.waitForExistence(timeout: 5), "XLOOKUP should be suggested")
         suggestion.press()
         waitFor(formulaField) { $0 == "=XLOOKUP(" }
+    }
+
+    // MARK: Sorting
+
+    func testSortDescendingKeepsHeaderAndUndoes() {
+        openSampleBudget()
+        tapCell(row: 4, col: 4)                 // E5, in Q1 total
+        run("Sort descending")
+        expectCell(row: 0, col: 0, "Category")  // the header stays
+        expectCell(row: 1, col: 0, "Salaries")  // largest Q1 total first
+        expectCell(row: 1, col: 4, "=SUM(B2:D2)") // the formula moved with its row
+        expectCell(row: 7, col: 0, "Utilities")
+        app.buttons["editor.undo"].press()
+        expectCell(row: 1, col: 0, "Rent")
+    }
+
+    func testCustomSortDialog() {
+        openSampleBudget()
+        tapCell(row: 2, col: 0)                 // A3
+        run("Custom sort…", search: "custom sort")
+        let confirm = app.buttons["sort.confirm"]
+        XCTAssertTrue(confirm.waitForExistence(timeout: 5))
+        confirm.press()
+        XCTAssertTrue(waitUntilGone(confirm))
+        expectCell(row: 1, col: 0, "Equipment") // A→Z by Category
+        expectCell(row: 7, col: 0, "Utilities")
+    }
+
+    // MARK: Charts
+
+    func testInsertChangeAndDeleteChart() {
+        openSampleBudget()
+        tapCell(row: 3, col: 0)                 // A4, inside the table
+        run("Insert column chart")
+        let summary = app.staticTexts["chart.summary"]
+        XCTAssertTrue(summary.waitForExistence(timeout: 5), "The chart inspector should open")
+        waitFor(summary) { $0 == "6 series · 7 categories" }
+        let range = app.textFields["chart.range"]
+        waitFor(range) { $0 == "A1:G8" }
+
+        app.buttons["chart.kind.pie"].press()
+        XCTAssertTrue(app.buttons["chart.kind.pie"].isSelected)
+
+        // The chart follows its cells.
+        tapCell(row: 1, col: 1)                 // B2: picking cells puts the chart down
+        XCTAssertTrue(waitUntilGone(summary))
+        app.buttons["Sheet"].firstMatch.press()
+        let delete = app.buttons["Delete chart of A1:G8"]
+        XCTAssertTrue(delete.waitForExistence(timeout: 5))
+        delete.press()
+        XCTAssertTrue(waitUntilGone(delete))
     }
 }

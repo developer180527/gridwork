@@ -20,6 +20,9 @@ struct GridView: UIViewRepresentable {
         _ = model.geometry
         _ = model.sheet
         _ = model.cutMark
+        _ = model.charts
+        _ = model.selectedChartID
+        _ = model.chartToReveal
         v.sync(focusGridToken: model.focusGridToken)
     }
 }
@@ -39,12 +42,23 @@ final class GridScrollView: UIScrollView, UIScrollViewDelegate, UIContextMenuInt
     private var fillDrag: UIPanGestureRecognizer!
     private var resizeDrag: UIPanGestureRecognizer!
     private var editMenu: UIEditMenuInteraction!
+    private var chartDrag: UIPanGestureRecognizer!
+
+    /// Charts float in a layer clipped to the scrolling cells, above the canvas.
+    private let chartLayer = UIView()
+    private var chartHosts: [UUID: UIHostingController<ChartCard>] = [:]
+    /// A chart being moved or resized: its frame at the start, in sheet coordinates.
+    private var chartDragState: (id: UUID, start: CGRect, resize: Bool)?
+    private var chartPreview: (id: UUID, frame: CGRect)?
+    /// The chart card draws inside this margin (room for its shadow and handle).
+    private let chartMargin: CGFloat = 8
 
     /// What a selection drag selects, decided when it starts.
     private enum DragKind { case cells, columns, rows }
     private var dragKind = DragKind.cells
     private var resizing: (edge: GridViewport.Edge, start: CGFloat, startPoint: CGPoint)?
     private var lastTap: (cell: CellAddress, time: TimeInterval)?
+    private var lastChartTap: TimeInterval?
     private var menuRect: CGRect = .zero
     private lazy var engineUndo = EngineUndoManager()
 
@@ -55,6 +69,9 @@ final class GridScrollView: UIScrollView, UIScrollViewDelegate, UIContextMenuInt
         alwaysBounceVertical = true
         alwaysBounceHorizontal = true
         addSubview(canvas)
+        chartLayer.clipsToBounds = true
+        chartLayer.isUserInteractionEnabled = false
+        addSubview(chartLayer)
         // One accessibility element for now (cells are drawn, not views). Per-cell
         // accessibility comes later via UIAccessibilityElement children.
         isAccessibilityElement = true
@@ -82,6 +99,11 @@ final class GridScrollView: UIScrollView, UIScrollViewDelegate, UIContextMenuInt
         resizeDrag = UIPanGestureRecognizer(target: self, action: #selector(handleResize(_:)))
         resizeDrag.allowedScrollTypesMask = []
         addGestureRecognizer(resizeDrag)
+
+        // Dragging a selected chart moves it; dragging its corner handle resizes it.
+        chartDrag = UIPanGestureRecognizer(target: self, action: #selector(handleChartDrag(_:)))
+        chartDrag.allowedScrollTypesMask = []
+        addGestureRecognizer(chartDrag)
 
         addInteraction(UIContextMenuInteraction(delegate: self))
         editMenu = UIEditMenuInteraction(delegate: self)
@@ -139,6 +161,7 @@ final class GridScrollView: UIScrollView, UIScrollViewDelegate, UIContextMenuInt
         canvas.model = model
         canvas.offset = contentOffset
         canvas.setNeedsDisplay()
+        layoutCharts()
         if let target = pendingScroll, bounds.width > 0, bounds.height > 0 {
             pendingScroll = nil
             scrollToVisible(target.cell, horizontal: target.horizontal, vertical: target.vertical)
@@ -160,6 +183,11 @@ final class GridScrollView: UIScrollView, UIScrollViewDelegate, UIContextMenuInt
             layoutIfNeeded()
             // Whole columns scroll only sideways, whole rows only up and down.
             scrollToVisible(model.selection.focus, horizontal: model.selectionSpan != .rows, vertical: model.selectionSpan != .columns)
+        }
+        if let id = model.chartToReveal, let spec = model.charts.first(where: { $0.id == id }) {
+            layoutIfNeeded()
+            revealChart(spec)
+            DispatchQueue.main.async { [weak model] in model?.chartToReveal = nil }
         }
         if focusGridToken != lastFocusToken {
             lastFocusToken = focusGridToken
@@ -211,6 +239,102 @@ final class GridScrollView: UIScrollView, UIScrollViewDelegate, UIContextMenuInt
         }
     }
 
+    // MARK: Charts
+
+    /// A chart's frame in canvas coordinates. Charts live with the scrolling cells.
+    private func canvasFrame(_ spec: ChartSpec) -> CGRect? {
+        guard let model else { return nil }
+        let f = chartPreview?.id == spec.id ? chartPreview!.frame : model.chartFrame(spec)
+        return f.offsetBy(dx: GridMetrics.rowHeaderWidth - contentOffset.x, dy: GridMetrics.colHeaderHeight - contentOffset.y)
+    }
+
+    /// Scrolls so the chart is in view, as much of it as fits.
+    private func revealChart(_ spec: ChartSpec) {
+        guard let model, let vp = viewport, bounds.width > vp.scrollLeft else { return }
+        let f = model.chartFrame(spec).insetBy(dx: -chartMargin * 2, dy: -chartMargin * 2)
+        let g = model.geometry
+        let viewW = bounds.width - contentInset.right - vp.scrollLeft
+        let viewH = bounds.height - contentInset.bottom - vp.scrollTop
+        var off = contentOffset
+        // Visible sheet x-range is [offset.x + frozenWidth, offset.x + frozenWidth + viewW].
+        if f.maxX - g.frozenWidth > off.x + viewW { off.x = min(f.minX - g.frozenWidth, f.maxX - g.frozenWidth - viewW) }
+        if f.minX - g.frozenWidth < off.x { off.x = f.minX - g.frozenWidth }
+        if f.maxY - g.frozenHeight > off.y + viewH { off.y = min(f.minY - g.frozenHeight, f.maxY - g.frozenHeight - viewH) }
+        if f.minY - g.frozenHeight < off.y { off.y = f.minY - g.frozenHeight }
+        off.x = max(0, min(off.x, contentSize.width - bounds.width + contentInset.right))
+        off.y = max(0, min(off.y, contentSize.height - bounds.height + contentInset.bottom))
+        if off != contentOffset { setContentOffset(off, animated: true) }
+    }
+
+    private func layoutCharts() {
+        guard let model, let vp = viewport else { return }
+        let pane = CGPoint(x: vp.scrollLeft, y: vp.scrollTop)
+        chartLayer.frame = CGRect(x: contentOffset.x + pane.x, y: contentOffset.y + pane.y,
+                                  width: max(0, bounds.width - pane.x), height: max(0, bounds.height - pane.y))
+        let specs = model.chartsOnSheet
+        let ids = Set(specs.map(\.id))
+        for (id, host) in chartHosts where !ids.contains(id) {
+            host.view.removeFromSuperview()
+            chartHosts[id] = nil
+        }
+        for spec in specs {
+            let host = chartHosts[spec.id] ?? {
+                let h = UIHostingController(rootView: ChartCard(model: model, id: spec.id))
+                h.view.backgroundColor = .clear
+                h.view.isUserInteractionEnabled = false
+                h.sizingOptions = []
+                chartLayer.addSubview(h.view)
+                chartHosts[spec.id] = h
+                return h
+            }()
+            guard let f = canvasFrame(spec) else { continue }
+            host.view.frame = f.offsetBy(dx: -pane.x, dy: -pane.y).insetBy(dx: -chartMargin, dy: -chartMargin)
+            if spec.id == model.selectedChartID { chartLayer.bringSubviewToFront(host.view) }
+        }
+    }
+
+    /// The topmost chart under a canvas point, if the point is over the scrolling cells.
+    private func chart(at p: CGPoint) -> ChartSpec? {
+        guard let model, let vp = viewport, p.x >= vp.scrollLeft, p.y >= vp.scrollTop else { return nil }
+        let specs = model.chartsOnSheet
+        if let sel = model.selectedChart, sel.sheetID == model.currentSheetID,
+           let f = canvasFrame(sel), f.insetBy(dx: -14, dy: -14).contains(p) { return sel }
+        return specs.reversed().first { canvasFrame($0)?.contains(p) ?? false }
+    }
+
+    private func isOnChartHandle(_ p: CGPoint) -> Bool {
+        guard let spec = model?.selectedChart, let f = canvasFrame(spec) else { return false }
+        return CGRect(x: f.maxX - 22, y: f.maxY - 22, width: 44, height: 44).contains(p)
+    }
+
+    @objc private func handleChartDrag(_ g: UIPanGestureRecognizer) {
+        guard let model else { return }
+        switch g.state {
+        case .began:
+            guard let spec = model.selectedChart else { return }
+            chartDragState = (spec.id, model.chartFrame(spec), isOnChartHandle(g.location(in: canvas)))
+        case .changed:
+            guard let s = chartDragState else { return }
+            let t = g.translation(in: canvas)
+            var f = s.start
+            if s.resize {
+                f.size = CGSize(width: max(160, f.width + t.x), height: max(120, f.height + t.y))
+            } else {
+                f.origin = CGPoint(x: max(0, f.minX + t.x), y: max(0, f.minY + t.y))
+            }
+            chartPreview = (s.id, f)
+            layoutCharts()
+        case .ended:
+            if let preview = chartPreview { model.setChartFrame(preview.id, preview.frame) }
+            chartPreview = nil
+            chartDragState = nil
+        default:
+            chartPreview = nil
+            chartDragState = nil
+            layoutCharts()
+        }
+    }
+
     private func isOnFillHandle(_ p: CGPoint) -> Bool {
         guard let model, let vp = viewport, model.draft == nil else { return false }
         return vp.fillHandleRect(for: model.selection).insetBy(dx: -10, dy: -10).contains(p)
@@ -220,13 +344,17 @@ final class GridScrollView: UIScrollView, UIScrollViewDelegate, UIContextMenuInt
 
     override func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool {
         let p = g.location(in: canvas)
-        let onHandle = isOnFillHandle(p)
+        let hitChart = chart(at: p)
+        let onSelectedChart = hitChart != nil && hitChart?.id == model?.selectedChartID
+        let onHandle = hitChart == nil && isOnFillHandle(p)
         let onEdge = viewport?.headerEdge(at: p) != nil
         switch g {
+        case chartDrag: return onSelectedChart
         case fillDrag: return onHandle
         case resizeDrag: return onEdge
-        case longPress: return !onHandle && viewport?.cell(at: p) != nil
-        case pointerDrag, panGestureRecognizer: return !onHandle && !onEdge && super.gestureRecognizerShouldBegin(g)
+        case longPress: return hitChart == nil && !onHandle && viewport?.cell(at: p) != nil
+        case pointerDrag: return hitChart == nil && !onHandle && !onEdge && super.gestureRecognizerShouldBegin(g)
+        case panGestureRecognizer: return !onSelectedChart && !onHandle && !onEdge && super.gestureRecognizerShouldBegin(g)
         default: return super.gestureRecognizerShouldBegin(g)
         }
     }
@@ -235,6 +363,16 @@ final class GridScrollView: UIScrollView, UIScrollViewDelegate, UIContextMenuInt
         guard let model, let vp = viewport else { return }
         let p = g.location(in: canvas)
         let shift = g.modifierFlags.contains(.shift)
+        if let spec = chart(at: p), model.draft == nil {
+            let now = ProcessInfo.processInfo.systemUptime
+            let isDoubleTap = model.selectedChartID == spec.id && (lastChartTap.map { now - $0 < 0.35 } ?? false)
+            lastChartTap = now
+            model.selectChart(spec.id)
+            if isDoubleTap { model.isInspectorOpen = true }
+            becomeFirstResponder()
+            return
+        }
+        if model.selectedChartID != nil { model.selectChart(nil) }
         if p.y < vp.hy && p.x < vp.hx {
             model.selectAll()
         } else if p.y < vp.hy {
@@ -358,7 +496,11 @@ final class GridScrollView: UIScrollView, UIScrollViewDelegate, UIContextMenuInt
         if longPress.state == .began || longPress.state == .changed { return nil }
         let p = convert(location, to: canvas)
         let menu: UIMenu
-        if p.y < vp.hy && p.x > vp.hx {
+        if let spec = chart(at: p), let f = canvasFrame(spec) {
+            model.selectChart(spec.id)
+            menu = GridMenus.chart(model, spec.id)
+            menuRect = f
+        } else if p.y < vp.hy && p.x > vp.hx {
             let c = vp.col(atX: p.x)
             if !(model.selectionSpan == .columns && c >= model.selection.minCol && c <= model.selection.maxCol) { model.selectColumn(c) }
             menu = GridMenus.columns(model)
@@ -418,12 +560,16 @@ final class GridScrollView: UIScrollView, UIScrollViewDelegate, UIContextMenuInt
     override func copy(_ sender: Any?) { model?.copy() }
     override func cut(_ sender: Any?) { model?.copy(cut: true) }
     override func paste(_ sender: Any?) { model?.paste() }
-    override func delete(_ sender: Any?) { model?.clearSelection() }
+    override func delete(_ sender: Any?) {
+        if let id = model?.selectedChartID { model?.deleteChart(id) } else { model?.clearSelection() }
+    }
     override func selectAll(_ sender: Any?) { model?.selectAll() }
 
     override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
         switch action {
-        case #selector(copy(_:)), #selector(cut(_:)), #selector(delete(_:)), #selector(selectAll(_:)):
+        case #selector(copy(_:)), #selector(cut(_:)):
+            return model != nil && model?.selectedChartID == nil
+        case #selector(delete(_:)), #selector(selectAll(_:)):
             return model != nil
         case #selector(paste(_:)):
             return model?.canPaste ?? false
@@ -451,6 +597,13 @@ final class GridScrollView: UIScrollView, UIScrollViewDelegate, UIContextMenuInt
             }
             if let target { return model.select(target, extend: shift) }
             return super.pressesBegan(presses, with: event)
+        }
+        if let id = model.selectedChartID {
+            switch key.keyCode {
+            case .keyboardDeleteOrBackspace, .keyboardDeleteForward: return model.deleteChart(id)
+            case .keyboardEscape: return model.selectChart(nil)
+            default: break
+            }
         }
         switch key.keyCode {
         case .keyboardUpArrow: model.move(rows: -1, cols: 0, extend: shift)

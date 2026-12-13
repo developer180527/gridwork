@@ -18,7 +18,7 @@ struct SelectionStats {
 }
 
 enum InspectorTab: String, CaseIterable, Identifiable {
-    case cell = "Cell", sheet = "Sheet", workbook = "Workbook"
+    case cell = "Cell", chart = "Chart", sheet = "Sheet", workbook = "Workbook"
     var id: String { rawValue }
 }
 
@@ -80,7 +80,10 @@ final class WorkbookModel {
 
     // MARK: UI state
 
-    var selection = CellRange(CellAddress(row: 0, col: 0))
+    var selection = CellRange(CellAddress(row: 0, col: 0)) {
+        // Choosing cells puts down a selected chart.
+        didSet { if selection != oldValue, selectedChartID != nil { selectChart(nil) } }
+    }
     /// Whether the selection is whole columns or rows (formatting then applies to the whole line).
     private(set) var selectionSpan = SelectionSpan.cells
     var draft: String?
@@ -94,6 +97,17 @@ final class WorkbookModel {
     private(set) var cutMark: CutMark?
     /// Sheet whose rename field is showing.
     var renamingSheet: Int?
+    /// The sort dialog's request, while it is showing.
+    var sortRequest: SortRequest?
+
+    // MARK: Charts (kept by the app: IronCalc has no charts)
+
+    var charts: [ChartSpec] = []
+    var selectedChartID: UUID?
+    /// A chart the grid should scroll into view.
+    var chartToReveal: UUID?
+    /// Chart data by chart, with the revision it was read at.
+    @ObservationIgnored var chartDataCache: [UUID: (revision: Int, data: ChartData)] = [:]
 
     /// Requests focus moves between the grid and the formula bar.
     private(set) var focusFormulaBarToken = 0
@@ -886,9 +900,10 @@ final class WorkbookModel {
         }
     }
 
-    private func refresh() {
+    func refresh() {
         if let list = try? engine.query("sheets", as: [SheetInfo].self) { sheets = list }
         if !sheets.indices.contains(sheet) { sheet = max(0, sheets.count - 1) }
+        if charts.contains(where: { c in !sheets.contains { $0.id == c.sheetID } }) { pruneCharts() }
         if let l = try? engine.query("layout", ["sheet": sheet], as: SheetLayout.self) { layout = l }
         rebuildGeometry()
         canUndo = engine.canUndo

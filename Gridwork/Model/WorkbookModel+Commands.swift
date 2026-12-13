@@ -77,15 +77,24 @@ extension WorkbookModel {
             PaletteCommand(name: "Remove link", group: "Links", shortcut: "") { self.removeLink() },
 
             // Not built yet
-            PaletteCommand(name: "Insert chart", group: "Insert", shortcut: "") { self.planned("Charts") },
             PaletteCommand(name: "Create pivot table", group: "Insert", shortcut: "") { self.planned("Pivot tables") },
-            PaletteCommand(name: "Sort ascending", group: "Data", shortcut: "") { self.planned("Sorting") },
+
+            // Data
+            PaletteCommand(name: "Sort ascending", group: "Data", shortcut: "") { self.quickSort(ascending: true) },
+            PaletteCommand(name: "Sort descending", group: "Data", shortcut: "") { self.quickSort(ascending: false) },
+            PaletteCommand(name: "Custom sort…", group: "Data", shortcut: "⇧⌘S") { self.showSortDialog() },
         ]
         for preset in NumberFormatPreset.allCases {
             list.append(PaletteCommand(name: "Format as \(preset.rawValue.lowercased())", group: "Format",
                                        shortcut: preset == .currency ? "⇧⌘4" : preset == .percent ? "⇧⌘5" : preset == .general ? "⇧⌘0" : "") {
                 self.setNumberFormat(preset)
             })
+        }
+        for kind in ChartKind.allCases {
+            list.append(PaletteCommand(name: "Insert \(kind.title.lowercased()) chart", group: "Charts", shortcut: "") { self.insertChart(kind) })
+        }
+        if let id = selectedChartID {
+            list.insert(PaletteCommand(name: "Delete chart", group: "Charts", shortcut: "⌫") { self.deleteChart(id) }, at: 0)
         }
         for preset in RulePreset.allCases where !preset.needsValue {
             list.append(PaletteCommand(name: "Highlight: \(preset.title.lowercased())", group: "Rules", shortcut: "") { self.addRule(preset) })

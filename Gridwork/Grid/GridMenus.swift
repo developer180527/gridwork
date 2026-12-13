@@ -5,7 +5,44 @@ import UIKit
 @MainActor
 enum GridMenus {
     static func cells(_ m: WorkbookModel) -> UIMenu {
-        UIMenu(children: [clipboard(m), insertDelete(m), fill(m), merge(m), link(m), clear(m), freeze(m)])
+        UIMenu(children: [clipboard(m), insertDelete(m), fill(m), data(m), merge(m), link(m), clear(m), freeze(m)])
+    }
+
+    /// Sorting and charts for the data around the selection.
+    static func data(_ m: WorkbookModel) -> UIMenu {
+        UIMenu(options: .displayInline, children: [
+            UIMenu(title: "Sort", image: UIImage(systemName: "arrow.up.arrow.down"), children: [
+                action("Sort Ascending", "arrow.up") { m.quickSort(ascending: true) },
+                action("Sort Descending", "arrow.down") { m.quickSort(ascending: false) },
+                action("Custom Sort…", "slider.horizontal.3") { m.showSortDialog() },
+            ]),
+            UIMenu(title: "Insert Chart", image: UIImage(systemName: "chart.bar"),
+                   children: ChartKind.allCases.map { kind in action(kind.title, kind.symbol) { m.insertChart(kind) } }),
+        ])
+    }
+
+    static func chart(_ m: WorkbookModel, _ id: UUID) -> UIMenu {
+        guard let spec = m.charts.first(where: { $0.id == id }) else { return UIMenu() }
+        return UIMenu(children: [
+            action("Edit Chart…", "slider.horizontal.3") {
+                m.selectChart(id)
+                m.isInspectorOpen = true
+            },
+            UIMenu(title: "Chart Type", image: UIImage(systemName: spec.kind.symbol), children: ChartKind.allCases.map { kind in
+                let a = action(kind.title, kind.symbol) { m.updateChart(id) { $0.kind = kind } }
+                a.state = spec.kind == kind ? .on : .off
+                return a
+            }),
+            UIMenu(options: .displayInline, children: [
+                action(spec.seriesInColumns ? "Series in Rows" : "Series in Columns", "arrow.left.arrow.right") {
+                    m.updateChart(id) { $0.seriesInColumns.toggle() }
+                },
+                action(spec.showLegend ? "Hide Legend" : "Show Legend", "list.bullet.rectangle") {
+                    m.updateChart(id) { $0.showLegend.toggle() }
+                },
+            ]),
+            action("Delete Chart", "trash", destructive: true) { m.deleteChart(id) },
+        ])
     }
 
     static func columns(_ m: WorkbookModel) -> UIMenu {
@@ -17,6 +54,10 @@ enum GridMenus {
                 action("Insert \(s) Left", "arrow.left.to.line") { m.insertColumns(left: true) },
                 action("Insert \(s) Right", "arrow.right.to.line") { m.insertColumns(left: false) },
                 action("Delete \(s)", "trash", destructive: true) { m.deleteColumns() },
+            ]),
+            UIMenu(options: .displayInline, children: [
+                action("Sort Ascending", "arrow.up") { m.quickSort(ascending: true) },
+                action("Sort Descending", "arrow.down") { m.quickSort(ascending: false) },
             ]),
             UIMenu(options: .displayInline, children: [
                 action("Move Left", "arrow.left") { m.moveColumns(by: -1) },

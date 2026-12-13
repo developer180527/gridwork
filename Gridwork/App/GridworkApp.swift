@@ -51,6 +51,18 @@ struct GridworkApp: App {
                 Button("Toggle Inspector") { app.openSheet?.isInspectorOpen.toggle() }
                     .keyboardShortcut("i", modifiers: [.command, .option])
             }
+            CommandMenu("Data") {
+                Button("Sort Ascending") { app.openSheet?.quickSort(ascending: true) }
+                Button("Sort Descending") { app.openSheet?.quickSort(ascending: false) }
+                Button("Custom Sort…") { app.openSheet?.showSortDialog() }
+                    .keyboardShortcut("s", modifiers: [.command, .shift])
+                Divider()
+                Menu("Insert Chart") {
+                    ForEach(ChartKind.allCases) { kind in
+                        Button(kind.title) { app.openSheet?.insertChart(kind) }
+                    }
+                }
+            }
             CommandMenu("Format") {
                 Button("Bold") { app.openSheet?.toggleBold() }
                     .keyboardShortcut("b")

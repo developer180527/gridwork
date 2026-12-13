@@ -19,6 +19,8 @@
 		537A05F0740517D20D61D750 /* GridCanvas.swift in Sources */ = {isa = PBXBuildFile; fileRef = 89C9A0DC42B560A16C6135C7 /* GridCanvas.swift */; };
 		710374C919A3B2743C6024EC /* HomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8A16FF63EAD22DA16D4852EA /* HomeView.swift */; };
 		7C1FA8F604E0FCB115434611 /* RecentsStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 94CBD84B56B7B9D274B22D41 /* RecentsStore.swift */; };
+		80E3856363FDA531928DB2C3 /* ChartViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 56E3A9EB2438F93EBA4B29F1 /* ChartViews.swift */; };
+		86885B643900384E41640280 /* WorkbookModel+Data.swift in Sources */ = {isa = PBXBuildFile; fileRef = 01B23DE66859B64E517E1ED4 /* WorkbookModel+Data.swift */; };
 		8F9040A617E26E7924C5CEDD /* CellAddress.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4009C456E64BF44BBC0DC0B3 /* CellAddress.swift */; };
 		98059C237687850907495A40 /* GridView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 47D20142AE3EB7929F6103B4 /* GridView.swift */; };
 		A40303154E640F0CEB594A26 /* InspectorPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3896382669260776ECA3B313 /* InspectorPanel.swift */; };
@@ -43,6 +45,7 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		01B23DE66859B64E517E1ED4 /* WorkbookModel+Data.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "WorkbookModel+Data.swift"; sourceTree = "<group>"; };
 		0A36D8F53E2E1C0AA4D54778 /* Gridwork.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = Gridwork.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		2F7DDE8E01F2562794C9BB15 /* EditorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EditorTests.swift; sourceTree = "<group>"; };
 		314A7575372D64CF8EFC3BDB /* GridworkUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = GridworkUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -52,6 +55,7 @@
 		4009C456E64BF44BBC0DC0B3 /* CellAddress.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CellAddress.swift; sourceTree = "<group>"; };
 		47D20142AE3EB7929F6103B4 /* GridView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GridView.swift; sourceTree = "<group>"; };
 		4CD1C217EC360C5ED6D6F839 /* GridGeometry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GridGeometry.swift; sourceTree = "<group>"; };
+		56E3A9EB2438F93EBA4B29F1 /* ChartViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChartViews.swift; sourceTree = "<group>"; };
 		58612D450FC7BC97ACF16AB0 /* WorkbookModel+Commands.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "WorkbookModel+Commands.swift"; sourceTree = "<group>"; };
 		5D9D243D9CBCA3D5D4627890 /* WorkbookModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkbookModel.swift; sourceTree = "<group>"; };
 		6E46D37AB6CB71C04ABC04A5 /* WorkbookFeatureTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkbookFeatureTests.swift; sourceTree = "<group>"; };
@@ -95,6 +99,7 @@
 		21391587535409B1F6A24FFD /* Views */ = {
 			isa = PBXGroup;
 			children = (
+				56E3A9EB2438F93EBA4B29F1 /* ChartViews.swift */,
 				A7ADFCD32CD3BE10E0FC8ABD /* ChromeViews.swift */,
 				AD00F17E12813FABA76A904C /* ContentView.swift */,
 				8A16FF63EAD22DA16D4852EA /* HomeView.swift */,
@@ -185,6 +190,7 @@
 				94CBD84B56B7B9D274B22D41 /* RecentsStore.swift */,
 				5D9D243D9CBCA3D5D4627890 /* WorkbookModel.swift */,
 				58612D450FC7BC97ACF16AB0 /* WorkbookModel+Commands.swift */,
+				01B23DE66859B64E517E1ED4 /* WorkbookModel+Data.swift */,
 			);
 			path = Model;
 			sourceTree = "<group>";
@@ -275,6 +281,7 @@
 			files = (
 				01265E593EB1E3FEF055CD6D /* AppModel.swift in Sources */,
 				8F9040A617E26E7924C5CEDD /* CellAddress.swift in Sources */,
+				80E3856363FDA531928DB2C3 /* ChartViews.swift in Sources */,
 				D56FDD5935B4B7DC4A219A59 /* ChromeViews.swift in Sources */,
 				F4B798EDEBEA9386D3379457 /* ContentView.swift in Sources */,
 				C18EE449A409DEB9EC0E4053 /* EngineTypes.swift in Sources */,
@@ -290,6 +297,7 @@
 				4C24752E241E3BF1889D96E8 /* IronCalcEngine.swift in Sources */,
 				7C1FA8F604E0FCB115434611 /* RecentsStore.swift in Sources */,
 				BA6CC19EA8B482906C1CF3E5 /* WorkbookModel+Commands.swift in Sources */,
+				86885B643900384E41640280 /* WorkbookModel+Data.swift in Sources */,
 				384359C6819C88FD2C934694 /* WorkbookModel.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

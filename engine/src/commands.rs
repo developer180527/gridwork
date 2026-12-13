@@ -15,6 +15,7 @@ use ironcalc_base::themes::builtin_themes;
 use ironcalc_base::types::{Color, Link, Style};
 use ironcalc_base::{get_all_timezones, get_supported_locales, BorderArea, ClipboardData, UserModel};
 
+use crate::data::{self, SortKey};
 use crate::{function_names, render, LANGUAGE};
 
 #[derive(Deserialize)]
@@ -113,9 +114,19 @@ pub enum Command {
     /// `cursor` and the reply's `replace_from` count characters (not bytes) into `formula`.
     Complete { sheet: u32, row: i32, column: i32, formula: String, cursor: usize },
 
+    // Data
+    /// The block of data around a cell, and whether its first row looks like a header.
+    Region { sheet: u32, row: i32, column: i32 },
+    Sort { area: Area, keys: Vec<SortKey>, #[serde(default)] header: bool },
+    ChartData { area: Area, #[serde(default = "default_true")] by_columns: bool },
+
     // Drawing
     Layout { sheet: u32 },
     Render { sheet: u32, r0: i32, c0: i32, r1: i32, c1: i32 },
+}
+
+fn default_true() -> bool {
+    true
 }
 
 /// The clipboard as `copy` returned it. IronCalc's own type keeps its fields private.
@@ -261,6 +272,10 @@ pub fn run(model: &mut UserModel<'static>, command: Command) -> Result<Value, St
             model.paste_csv_string(&area, &text)?;
             selection(model)
         }
+
+        Region { sheet, row, column } => data::region_info(model, sheet, row, column),
+        Sort { area, keys, header } => data::sort(model, area, &keys, header)?,
+        ChartData { area, by_columns } => data::chart_data(model, &area, by_columns)?,
 
         AutofillRows { area, to_row } => {
             model.auto_fill_rows(&area, to_row)?;

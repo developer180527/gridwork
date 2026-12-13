@@ -39,6 +39,9 @@ struct ContentView: View {
             }
         }
         .animation(.snappy, value: model.toast)
+        .sheet(item: Binding(get: { model.sortRequest.map(SortSheetItem.init) }, set: { model.sortRequest = $0?.request })) { item in
+            SortSheet(model: model, request: item.request)
+        }
         // The formula bar sits at the top, so the layout never needs to move for the keyboard.
         // Without this, iPadOS's floating keyboard makes SwiftUI shrink the whole window.
         // A docked keyboard is handled by the grid as extra scroll room (GridScrollView).
@@ -47,7 +50,7 @@ struct ContentView: View {
 
     @ViewBuilder
     private var selectionToolbar: some View {
-        if let r = model.selectionFrameInGrid, model.draft == nil, !model.isPaletteOpen, !model.isEditMenuVisible {
+        if let r = model.selectionFrameInGrid, model.draft == nil, !model.isPaletteOpen, !model.isEditMenuVisible, model.selectedChartID == nil {
             let size = model.gridViewportSize
             let width: CGFloat = 380
             let x = max(GridMetrics.rowHeaderWidth + 4, min(r.minX, size.width - width - 8))
@@ -57,4 +60,10 @@ struct ContentView: View {
                 .offset(x: x, y: y)
         }
     }
+}
+
+/// Identifies a sort request for `.sheet(item:)`.
+private struct SortSheetItem: Identifiable {
+    let request: SortRequest
+    var id: String { request.range.name }
 }

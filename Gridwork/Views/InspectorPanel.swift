@@ -8,7 +8,7 @@ struct InspectorPanel: View {
     var body: some View {
         VStack(spacing: 0) {
             Picker("Inspector", selection: $model.inspectorTab) {
-                ForEach(InspectorTab.allCases) { Text($0.rawValue).tag($0) }
+                ForEach(InspectorTab.allCases.filter { $0 != .chart || model.selectedChartID != nil }) { Text($0.rawValue).tag($0) }
             }
             .pickerStyle(.segmented)
             .labelsHidden()
@@ -19,6 +19,12 @@ struct InspectorPanel: View {
                 Group {
                     switch model.inspectorTab {
                     case .cell: CellInspector(model: model)
+                    case .chart:
+                        if let spec = model.selectedChart {
+                            ChartInspector(model: model, spec: spec)
+                        } else {
+                            CellInspector(model: model)
+                        }
                     case .sheet: SheetInspector(model: model)
                     case .workbook: WorkbookInspector(model: model)
                     }
@@ -290,6 +296,45 @@ private struct SheetInspector: View {
                 .buttonStyle(.bordered)
                 .controlSize(.small)
                 .accessibilityIdentifier("inspector.addRule")
+            }
+
+            InspectorSection("Charts") {
+                ForEach(model.chartsOnSheet) { spec in
+                    HStack {
+                        Button { model.selectChart(spec.id) } label: {
+                            Label {
+                                VStack(alignment: .leading, spacing: 1) {
+                                    Text(spec.title.isEmpty ? "\(spec.kind.title) chart" : spec.title).font(.subheadline)
+                                    Text(spec.range).font(.caption.monospaced()).foregroundStyle(.secondary)
+                                }
+                            } icon: { Image(systemName: spec.kind.symbol) }
+                        }
+                        .buttonStyle(.plain)
+                        Spacer()
+                        Button(role: .destructive) { model.deleteChart(spec.id) } label: { Image(systemName: "minus.circle") }
+                            .buttonStyle(.borderless)
+                            .accessibilityLabel("Delete chart of \(spec.range)")
+                    }
+                    .padding(8)
+                    .background(Color(.systemBackground), in: RoundedRectangle(cornerRadius: 8))
+                }
+                Menu {
+                    ForEach(ChartKind.allCases) { kind in
+                        Button(kind.title, systemImage: kind.symbol) { model.insertChart(kind) }
+                    }
+                } label: {
+                    Label("Chart the Data Around \(model.activeCell.name)", systemImage: "chart.bar").frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .accessibilityIdentifier("inspector.insertChart")
+                HStack(spacing: 6) {
+                    Button("Sort A→Z", systemImage: "arrow.up") { model.quickSort(ascending: true) }
+                    Button("Sort Z→A", systemImage: "arrow.down") { model.quickSort(ascending: false) }
+                    Button("Sort…") { model.showSortDialog() }
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
             }
 
             InspectorSection("View") {

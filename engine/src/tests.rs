@@ -353,3 +353,96 @@ fn app_rule_presets_are_accepted() {
     b.run(json!({"op": "cf_add", "sheet": 0, "range": "A1:A3", "rule": {"type": "ColorScale", "thresholds": [{"cfvo": "Min", "color": "#FFFFFF"}, {"cfvo": "Max", "color": "#63BE7B"}]}}));
     assert!(b.rendered(0, 3, 1).1["bg"].is_string());
 }
+
+#[test]
+fn sort_orders_rows_moves_formulas_and_undoes_in_one_step() {
+    let b = Book::new();
+    // Name | Score | Double, with a header row and a total below a blank row.
+    for (r, (name, score)) in [("Name", ""), ("carol", "7"), ("Alice", "9"), ("bob", ""), ("dave", "x"), ("erin", "3")].iter().enumerate() {
+        let r = r as i32 + 1;
+        b.set(0, r, 1, name);
+        if !score.is_empty() {
+            b.set(0, r, 2, score);
+        }
+        if r > 1 {
+            b.set(0, r, 3, &format!("=B{r}*2"));
+        }
+    }
+    b.set(0, 1, 3, "Double");
+    b.set(0, 8, 2, "=SUM(B2:B6)");
+
+    let region = b.run(json!({"op": "region", "sheet": 0, "row": 3, "column": 2}));
+    assert_eq!(region["region"], area(0, 1, 1, 3, 6));
+    assert_eq!(region["header"], json!(true));
+
+    // Ascending by Score: numbers, then text, then blanks last.
+    let sorted = b.run(json!({"op": "sort", "area": area(0, 1, 1, 3, 6), "keys": [{"column": 2}], "header": true}));
+    assert_eq!(sorted, json!([2, 1, 6, 3]));
+    let names: Vec<String> = (2..=6).map(|r| b.input(0, r, 1)).collect();
+    assert_eq!(names, ["erin", "carol", "Alice", "dave", "bob"]);
+    assert_eq!(b.input(0, 1, 1), "Name", "the header stays");
+    // Each formula moved with its row and still points at its own row.
+    for r in 2..=6 {
+        assert_eq!(b.input(0, r, 3), format!("=B{r}*2"));
+    }
+    assert_eq!(b.number(0, 2, 3), 6.0);
+    assert_eq!(b.number(0, 8, 2), 19.0, "formulas outside the range keep working");
+
+    // Descending by Name, case-insensitive.
+    b.run(json!({"op": "sort", "area": area(0, 1, 1, 3, 6), "keys": [{"column": 1, "ascending": false}], "header": true}));
+    let names: Vec<String> = (2..=6).map(|r| b.input(0, r, 1)).collect();
+    assert_eq!(names, ["erin", "dave", "carol", "bob", "Alice"]);
+
+    // One undo per sort.
+    b.run(json!({"op": "undo"}));
+    let names: Vec<String> = (2..=6).map(|r| b.input(0, r, 1)).collect();
+    assert_eq!(names, ["erin", "carol", "Alice", "dave", "bob"]);
+    b.run(json!({"op": "undo"}));
+    let names: Vec<String> = (2..=6).map(|r| b.input(0, r, 1)).collect();
+    assert_eq!(names, ["carol", "Alice", "bob", "dave", "erin"]);
+}
+
+#[test]
+fn sort_with_two_keys_and_refusals() {
+    let b = Book::new();
+    for (r, (team, pts)) in [("b", "1"), ("a", "5"), ("b", "9"), ("a", "2")].iter().enumerate() {
+        b.set(0, r as i32 + 1, 1, team);
+        b.set(0, r as i32 + 1, 2, pts);
+    }
+    b.run(json!({"op": "sort", "area": area(0, 1, 1, 2, 4), "keys": [{"column": 1}, {"column": 2, "ascending": false}]}));
+    let rows: Vec<(String, String)> = (1..=4).map(|r| (b.input(0, r, 1), b.input(0, r, 2))).collect();
+    assert_eq!(rows, [("a".into(), "5".into()), ("a".into(), "2".into()), ("b".into(), "9".into()), ("b".into(), "1".into())]);
+
+    assert!(b.fails(json!({"op": "sort", "area": area(0, 1, 1, 2, 4), "keys": [{"column": 5}]})), "key outside the range");
+    b.run(json!({"op": "merge", "area": area(0, 2, 3, 2, 1), "mode": "merge"}));
+    assert!(b.fails(json!({"op": "sort", "area": area(0, 1, 1, 4, 4), "keys": [{"column": 1}]})), "merged cells");
+}
+
+#[test]
+fn chart_data_reads_names_and_categories() {
+    let b = Book::new();
+    let grid = [["Month", "Sales", "Costs"], ["Jan", "10", "4"], ["Feb", "12", "5"], ["Mar", "", "6"]];
+    for (r, row) in grid.iter().enumerate() {
+        for (c, v) in row.iter().enumerate() {
+            if !v.is_empty() {
+                b.set(0, r as i32 + 1, c as i32 + 1, v);
+            }
+        }
+    }
+    let d = b.run(json!({"op": "chart_data", "area": area(0, 1, 1, 3, 4)}));
+    assert_eq!(d["categories"], json!(["Jan", "Feb", "Mar"]));
+    assert_eq!(d["series"][0]["name"], "Sales");
+    assert_eq!(d["series"][0]["values"], json!([10.0, 12.0, null]));
+    assert_eq!(d["series"][1]["values"], json!([4.0, 5.0, 6.0]));
+
+    // By rows: each month is a series, the header row gives categories.
+    let d = b.run(json!({"op": "chart_data", "area": area(0, 1, 1, 3, 4), "by_columns": false}));
+    assert_eq!(d["categories"], json!(["Sales", "Costs"]));
+    assert_eq!(d["series"].as_array().unwrap().len(), 3);
+    assert_eq!(d["series"][0]["name"], "Jan");
+
+    // Bare numbers: numbered categories and series.
+    let d = b.run(json!({"op": "chart_data", "area": area(0, 2, 2, 2, 2)}));
+    assert_eq!(d["categories"], json!(["1", "2"]));
+    assert_eq!(d["series"][1]["name"], "Series 2");
+}

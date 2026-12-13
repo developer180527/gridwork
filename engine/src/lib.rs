@@ -21,6 +21,7 @@ use ironcalc_base::types::CellType;
 use ironcalc_base::UserModel;
 
 mod commands;
+mod data;
 mod function_names;
 mod render;
 
