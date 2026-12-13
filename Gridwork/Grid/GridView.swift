@@ -20,9 +20,10 @@ struct GridView: UIViewRepresentable {
         _ = model.geometry
         _ = model.sheet
         _ = model.cutMark
-        _ = model.charts
+        _ = model.layout
         _ = model.selectedChartID
         _ = model.chartToReveal
+        _ = model.findHighlights
         v.sync(focusGridToken: model.focusGridToken)
     }
 }
@@ -46,10 +47,10 @@ final class GridScrollView: UIScrollView, UIScrollViewDelegate, UIContextMenuInt
 
     /// Charts float in a layer clipped to the scrolling cells, above the canvas.
     private let chartLayer = UIView()
-    private var chartHosts: [UUID: UIHostingController<ChartCard>] = [:]
+    private var chartHosts: [Int: UIHostingController<ChartCard>] = [:]
     /// A chart being moved or resized: its frame at the start, in sheet coordinates.
-    private var chartDragState: (id: UUID, start: CGRect, resize: Bool)?
-    private var chartPreview: (id: UUID, frame: CGRect)?
+    private var chartDragState: (id: Int, start: CGRect, resize: Bool)?
+    private var chartPreview: (id: Int, frame: CGRect)?
     /// The chart card draws inside this margin (room for its shadow and handle).
     private let chartMargin: CGFloat = 8
 
@@ -184,7 +185,7 @@ final class GridScrollView: UIScrollView, UIScrollViewDelegate, UIContextMenuInt
             // Whole columns scroll only sideways, whole rows only up and down.
             scrollToVisible(model.selection.focus, horizontal: model.selectionSpan != .rows, vertical: model.selectionSpan != .columns)
         }
-        if let id = model.chartToReveal, let spec = model.charts.first(where: { $0.id == id }) {
+        if let id = model.chartToReveal, let spec = model.chartsOnSheet.first(where: { $0.id == id }) {
             layoutIfNeeded()
             revealChart(spec)
             DispatchQueue.main.async { [weak model] in model?.chartToReveal = nil }
@@ -297,7 +298,7 @@ final class GridScrollView: UIScrollView, UIScrollViewDelegate, UIContextMenuInt
     private func chart(at p: CGPoint) -> ChartSpec? {
         guard let model, let vp = viewport, p.x >= vp.scrollLeft, p.y >= vp.scrollTop else { return nil }
         let specs = model.chartsOnSheet
-        if let sel = model.selectedChart, sel.sheetID == model.currentSheetID,
+        if let sel = model.selectedChart,
            let f = canvasFrame(sel), f.insetBy(dx: -14, dy: -14).contains(p) { return sel }
         return specs.reversed().first { canvasFrame($0)?.contains(p) ?? false }
     }

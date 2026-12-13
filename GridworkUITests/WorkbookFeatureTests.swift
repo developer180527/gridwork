@@ -144,12 +144,41 @@ final class WorkbookFeatureTests: GridworkUITestCase {
         XCTAssertTrue(app.buttons["chart.kind.pie"].isSelected)
 
         // The chart follows its cells.
-        tapCell(row: 1, col: 1)                 // B2: picking cells puts the chart down
+        tapCell(row: 10, col: 0)                // A11: column A stays put and is clear of the chart
         XCTAssertTrue(waitUntilGone(summary))
         app.buttons["Sheet"].firstMatch.press()
         let delete = app.buttons["Delete chart of A1:G8"]
         XCTAssertTrue(delete.waitForExistence(timeout: 5))
         delete.press()
         XCTAssertTrue(waitUntilGone(delete))
+    }
+
+    func testChartEditsAreUndoable() {
+        openSampleBudget()
+        tapCell(row: 3, col: 0)
+        run("Insert bar chart")
+        let summary = app.staticTexts["chart.summary"]
+        XCTAssertTrue(summary.waitForExistence(timeout: 5))
+
+        // Stacked, with a title typed in once.
+        let stacked = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Stacked' AND elementType != %d", XCUIElement.ElementType.staticText.rawValue)).firstMatch
+        XCTAssertTrue(stacked.waitForExistence(timeout: 5))
+        stacked.press()
+        let title = app.textFields["chart.title"]
+        title.press()
+        title.enter("Spend by month\n")
+        app.buttons["Sheet"].firstMatch.press()
+        let row = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Spend by month'")).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 5), "The chart list shows the new title")
+
+        // Undo takes back the title, then the arrangement, then the chart.
+        let undo = app.buttons["editor.undo"]
+        undo.press()
+        XCTAssertTrue(waitUntilGone(row), "Undo removes the title")
+        undo.press()
+        undo.press()
+        XCTAssertTrue(waitUntilGone(app.buttons["Delete chart of A1:G8"]), "Undo removes the chart")
+        app.buttons["editor.redo"].press()
+        XCTAssertTrue(app.buttons["Delete chart of A1:G8"].waitForExistence(timeout: 5), "Redo brings it back")
     }
 }

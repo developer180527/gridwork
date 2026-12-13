@@ -20,10 +20,13 @@ use ironcalc_base::cell::CellValue;
 use ironcalc_base::types::CellType;
 use ironcalc_base::UserModel;
 
+mod charts;
+mod charts_file;
 mod commands;
 mod data;
 mod files;
 mod function_names;
+mod find;
 mod preserve;
 mod render;
 mod tables;
@@ -175,6 +178,9 @@ pub unsafe extern "C" fn gw_workbook_save_xlsx(wb: *const GWWorkbook, path: *con
         };
         let original = wb.preserved.as_ref().and_then(|p| p.as_ref().ok()).map(|p| p.original());
         tables_file::write(&mut parts, model, &data, original)?;
+        if original.is_some() || !data.charts.is_empty() {
+            charts_file::write(&mut parts, &wb.model, &data, original)?;
+        }
         std::fs::write(&path, xmlparts::write_zip(&parts)?).map_err(|e| e.to_string())
     };
     match catch_unwind(AssertUnwindSafe(save)) {

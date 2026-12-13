@@ -15,6 +15,8 @@ extension WorkbookModel {
             PaletteCommand(name: "Clear contents", group: "Edit", shortcut: "⌫") { self.clearSelection() },
             PaletteCommand(name: "Clear formatting", group: "Edit", shortcut: "") { self.clearFormatting() },
             PaletteCommand(name: "Select all", group: "Edit", shortcut: "⌘A") { self.selectAll() },
+            PaletteCommand(name: "Find", group: "Edit", shortcut: "⌘F") { self.showFind() },
+            PaletteCommand(name: "Find and replace", group: "Edit", shortcut: "⌥⌘F") { self.showFind(replace: true) },
 
             // Formulas
             PaletteCommand(name: "AutoSum selection", group: "Formulas", shortcut: "⌥=") { self.autoSum() },
@@ -100,6 +102,7 @@ extension WorkbookModel {
         }
         if let id = selectedChartID {
             list.insert(PaletteCommand(name: "Delete chart", group: "Charts", shortcut: "⌫") { self.deleteChart(id) }, at: 0)
+            list.insert(PaletteCommand(name: "Duplicate chart", group: "Charts", shortcut: "") { self.duplicateChart(id) }, at: 0)
         }
         for preset in RulePreset.allCases where !preset.needsValue {
             list.append(PaletteCommand(name: "Highlight: \(preset.title.lowercased())", group: "Rules", shortcut: "") { self.addRule(preset) })

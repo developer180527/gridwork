@@ -320,7 +320,7 @@ private struct SheetInspector: View {
                             Label {
                                 VStack(alignment: .leading, spacing: 1) {
                                     Text(spec.title.isEmpty ? "\(spec.kind.title) chart" : spec.title).font(.subheadline)
-                                    Text(spec.range).font(.caption.monospaced()).foregroundStyle(.secondary)
+                                    Text(model.chartRangeLabel(spec)).font(.caption.monospaced()).foregroundStyle(.secondary)
                                 }
                             } icon: { Image(systemName: spec.kind.symbol) }
                         }
@@ -328,7 +328,7 @@ private struct SheetInspector: View {
                         Spacer()
                         Button(role: .destructive) { model.deleteChart(spec.id) } label: { Image(systemName: "minus.circle") }
                             .buttonStyle(.borderless)
-                            .accessibilityLabel("Delete chart of \(spec.range)")
+                            .accessibilityLabel("Delete chart of \(model.chartRangeLabel(spec))")
                     }
                     .padding(8)
                     .background(Color(.systemBackground), in: RoundedRectangle(cornerRadius: 8))

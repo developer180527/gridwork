@@ -24,27 +24,42 @@ enum GridMenus {
         ])
     }
 
-    static func chart(_ m: WorkbookModel, _ id: UUID) -> UIMenu {
-        guard let spec = m.charts.first(where: { $0.id == id }) else { return UIMenu() }
+    static func chart(_ m: WorkbookModel, _ id: Int) -> UIMenu {
+        guard let spec = m.chartsOnSheet.first(where: { $0.id == id }) else { return UIMenu() }
+        var options: [UIMenuElement] = []
+        if spec.kind.stacks {
+            options.append(UIMenu(title: "Arrange Series", image: UIImage(systemName: "square.stack.3d.up"), children: ChartGrouping.allCases.map { g in
+                let a = action(g.title(for: spec.kind), nil) { m.updateChart(id, ["grouping": g.rawValue]) }
+                a.state = spec.grouping == g ? .on : .off
+                return a
+            }))
+        }
+        if !spec.range.isEmpty {
+            options.append(action(spec.by_columns ? "Series in Rows" : "Series in Columns", "arrow.left.arrow.right") {
+                m.updateChart(id, ["by_columns": !spec.by_columns])
+            })
+        }
+        options.append(UIMenu(title: "Legend", image: UIImage(systemName: "list.bullet.rectangle"), children: ChartLegend.allCases.map { l in
+            let a = action(l.title, nil) { m.updateChart(id, ["legend": l.rawValue]) }
+            a.state = spec.legend == l ? .on : .off
+            return a
+        }))
+        options.append(action(spec.labels ? "Hide Values" : "Show Values", "number") { m.updateChart(id, ["labels": !spec.labels]) })
         return UIMenu(children: [
             action("Edit Chart…", "slider.horizontal.3") {
                 m.selectChart(id)
                 m.isInspectorOpen = true
             },
             UIMenu(title: "Chart Type", image: UIImage(systemName: spec.kind.symbol), children: ChartKind.allCases.map { kind in
-                let a = action(kind.title, kind.symbol) { m.updateChart(id) { $0.kind = kind } }
+                let a = action(kind.title, kind.symbol) { m.updateChart(id, ["kind": kind.rawValue]) }
                 a.state = spec.kind == kind ? .on : .off
                 return a
             }),
+            UIMenu(options: .displayInline, children: options),
             UIMenu(options: .displayInline, children: [
-                action(spec.seriesInColumns ? "Series in Rows" : "Series in Columns", "arrow.left.arrow.right") {
-                    m.updateChart(id) { $0.seriesInColumns.toggle() }
-                },
-                action(spec.showLegend ? "Hide Legend" : "Show Legend", "list.bullet.rectangle") {
-                    m.updateChart(id) { $0.showLegend.toggle() }
-                },
+                action("Duplicate Chart", "plus.square.on.square") { m.duplicateChart(id) },
+                action("Delete Chart", "trash", destructive: true) { m.deleteChart(id) },
             ]),
-            action("Delete Chart", "trash", destructive: true) { m.deleteChart(id) },
         ])
     }
 
@@ -199,9 +214,9 @@ enum GridMenus {
         return action("Freeze Panes Here", "snowflake") { m.freezeAtSelection() }
     }
 
-    private static func action(_ title: String, _ image: String, destructive: Bool = false,
+    private static func action(_ title: String, _ image: String?, destructive: Bool = false,
                                _ handler: @escaping @MainActor () -> Void) -> UIAction {
-        UIAction(title: title, image: UIImage(systemName: image), attributes: destructive ? .destructive : []) { _ in
+        UIAction(title: title, image: image.flatMap { UIImage(systemName: $0) }, attributes: destructive ? .destructive : []) { _ in
             MainActor.assumeIsolated { handler() }
         }
     }

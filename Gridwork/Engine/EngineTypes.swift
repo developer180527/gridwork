@@ -69,6 +69,8 @@ struct SheetLayout: Decodable {
     let data: SheetData
     /// Data validation rules on the sheet: where lists put a dropdown.
     let validations: [ValidationArea]
+    /// Charts on the sheet.
+    let charts: [ChartSpec]
 
     static let empty = SheetLayout()
 
@@ -78,6 +80,7 @@ struct SheetLayout: Decodable {
         rows = []; columns = []; merged = []; max_row = 0; max_column = 0
         data = SheetData(tables: [], filters: [])
         validations = []
+        charts = []
     }
 }
 

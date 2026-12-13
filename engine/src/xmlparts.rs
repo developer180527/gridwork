@@ -400,6 +400,10 @@ impl ContentTypes {
         }
     }
 
+    pub fn remove_override(&mut self, part: &str) {
+        self.overrides.retain(|(p, _)| p != part);
+    }
+
     pub fn has_default(&self, ext: &str) -> bool {
         self.defaults.iter().any(|(x, _)| x.eq_ignore_ascii_case(ext))
     }

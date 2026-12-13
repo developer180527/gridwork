@@ -8,6 +8,10 @@ struct ContentView: View {
             TopBar(model: model)
             FormulaBar(model: model)
             FileBanner(model: model)
+            if model.finder != nil {
+                FindBar(model: model)
+                    .transition(.move(edge: .top).combined(with: .opacity))
+            }
             HStack(spacing: 0) {
                 GridView(model: model)
                     .accessibilityElement(children: .ignore)
@@ -43,6 +47,7 @@ struct ContentView: View {
             }
         }
         .animation(.snappy, value: model.toast)
+        .animation(.snappy(duration: 0.2), value: model.finder == nil)
         .sheet(item: Binding(get: { model.sortRequest.map(SortSheetItem.init) }, set: { model.sortRequest = $0?.request })) { item in
             SortSheet(model: model, request: item.request)
         }

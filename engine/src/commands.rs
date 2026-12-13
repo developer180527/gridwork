@@ -119,7 +119,6 @@ pub enum Command {
     /// The block of data around a cell, and whether its first row looks like a header.
     Region { sheet: u32, row: i32, column: i32 },
     Sort { area: Area, keys: Vec<SortKey>, #[serde(default)] header: bool },
-    ChartData { area: Area, #[serde(default = "default_true")] by_columns: bool },
     /// A sheet as CSV or TSV text, cells as displayed.
     ExportDelimited { sheet: u32, delimiter: String, #[serde(default = "default_line_end")] line_end: String },
 
@@ -152,6 +151,23 @@ pub enum Command {
     /// Cells whose values their rule doesn't accept.
     ValidationInvalid { sheet: u32, #[serde(default = "default_invalid_limit")] limit: usize },
 
+    // Charts (charts.rs). Corners are `{"col", "row", "dx", "dy"}`: 0-based cells, EMU offsets.
+    /// Charts a block of cells (by columns unless it is much wider than tall). Returns its id.
+    ChartCreate { area: Area, kind: crate::charts::Kind, by_columns: Option<bool>, from: crate::charts::Marker, to: crate::charts::Marker },
+    ChartUpdate { id: u32, changes: crate::charts::Changes },
+    ChartPlace { id: u32, from: crate::charts::Marker, to: crate::charts::Marker },
+    ChartDelete { id: u32 },
+    ChartDuplicate { id: u32 },
+    /// What to draw: categories, and each series' name, values and number format.
+    ChartValues { id: u32 },
+
+    // Find and replace (find.rs)
+    /// Matching cells in search order, from `sheet` (and on through the others with
+    /// `all_sheets`), or only within `within`.
+    Find { sheet: u32, #[serde(flatten)] options: crate::find::Options, within: Option<crate::find::Within>, #[serde(default = "default_find_limit")] limit: usize },
+    /// Replaces in the given cells, `[[sheet, row, column], …]`, as one undo step.
+    Replace { #[serde(flatten)] options: crate::find::Options, replacement: String, cells: Vec<(u32, i32, i32)> },
+
     // Drawing
     Layout { sheet: u32 },
     Render { sheet: u32, r0: i32, c0: i32, r1: i32, c1: i32 },
@@ -171,6 +187,10 @@ struct ClipboardIn {
     data: ClipboardData,
     sheet: u32,
     range: (i32, i32, i32, i32),
+}
+
+fn default_find_limit() -> usize {
+    10_000
 }
 
 fn default_invalid_limit() -> usize {
@@ -370,7 +390,6 @@ pub fn run(model: &mut UserModel<'static>, command: Command) -> Result<Value, St
 
         Region { sheet, row, column } => data::region_info(model, sheet, row, column),
         Sort { area, keys, header } => data::sort(model, area, &keys, header)?,
-        ChartData { area, by_columns } => data::chart_data(model, &area, by_columns)?,
         ExportDelimited { sheet, delimiter, line_end } => {
             let d = delimiter.chars().next().ok_or("empty delimiter")?;
             Value::String(crate::files::export_delimited(model, sheet, d, &line_end)?)
@@ -629,6 +648,16 @@ pub fn run(model: &mut UserModel<'static>, command: Command) -> Result<Value, St
         ValidationAt { sheet, row, column } => crate::validation::at(model, sheet, row, column)?,
         ValidationCheck { sheet, row, column, input } => crate::validation::check(model, sheet, row, column, &input)?,
         ValidationInvalid { sheet, limit } => crate::validation::invalid(model, sheet, limit)?,
+
+        ChartCreate { area, kind, by_columns, from, to } => crate::charts::create(model, &area, kind, by_columns, from, to)?,
+        ChartUpdate { id, changes } => crate::charts::update(model, id, changes)?,
+        ChartPlace { id, from, to } => crate::charts::place(model, id, from, to)?,
+        ChartDelete { id } => crate::charts::delete(model, id)?,
+        ChartDuplicate { id } => crate::charts::duplicate(model, id)?,
+        ChartValues { id } => crate::charts::values(model, id)?,
+
+        Find { sheet, options, within, limit } => crate::find::find(model, sheet, &options, within, limit)?,
+        Replace { options, replacement, cells } => crate::find::replace(model, &options, &replacement, &cells)?,
 
         Layout { sheet } => render::layout(model, sheet)?,
         Render { sheet, r0, c0, r1, c1 } => render::render(model, sheet, r0, c0, r1, c1)?,

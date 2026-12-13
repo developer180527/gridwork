@@ -610,32 +610,32 @@ fn civil_from_days(z: i64) -> (i64, u32, u32) {
 
 // MARK: - References in formulas
 
-fn sheet_names(model: &UserModel) -> Vec<(u32, String)> {
+pub(crate) fn sheet_names(model: &UserModel) -> Vec<(u32, String)> {
     model.get_model().workbook.worksheets.iter().map(|w| (w.sheet_id, w.name.clone())).collect()
 }
 
-fn name_of(names: &[(u32, String)], id: u32) -> String {
+pub(crate) fn name_of(names: &[(u32, String)], id: u32) -> String {
     names.iter().find(|(i, _)| *i == id).map(|(_, n)| n.clone()).unwrap_or_default()
 }
 
 /// One A1 reference found in a formula.
-struct Ref {
-    start: usize,
-    end: usize,
+pub(crate) struct Ref {
+    pub start: usize,
+    pub end: usize,
     /// The sheet it names, if any.
-    sheet: Option<String>,
+    pub sheet: Option<String>,
     /// The text of the sheet prefix, "Sheet2!" or "'My sheet'!".
-    prefix: String,
-    a: Cell,
-    b: Option<Cell>,
+    pub prefix: String,
+    pub a: Cell,
+    pub b: Option<Cell>,
 }
 
 #[derive(Clone, Copy)]
-struct Cell {
-    row: i32,
-    column: i32,
-    abs_row: bool,
-    abs_column: bool,
+pub(crate) struct Cell {
+    pub row: i32,
+    pub column: i32,
+    pub abs_row: bool,
+    pub abs_column: bool,
 }
 
 impl Cell {
@@ -685,7 +685,7 @@ fn cell_at(s: &[u8]) -> Option<(Cell, usize)> {
 }
 
 /// The A1 references of a formula (not inside strings, not function names).
-fn refs(formula: &str) -> Vec<Ref> {
+pub(crate) fn refs(formula: &str) -> Vec<Ref> {
     let s = formula.as_bytes();
     let mut out = Vec::new();
     let mut i = 0;
@@ -818,7 +818,7 @@ fn rebase(formula: &str, _own: &str, dr: i32, dc: i32) -> String {
 /// sheet the rule is on (references without a sheet prefix are to it). Absolute parts
 /// follow the cells they name; relative parts keep their offset from the rule's first
 /// cell, which moved by `anchor` (rows, columns).
-fn follow_formula(formula: &str, own: &str, target: &str, effect: &Effect, anchor: (i32, i32)) -> String {
+pub(crate) fn follow_formula(formula: &str, own: &str, target: &str, effect: &Effect, anchor: (i32, i32)) -> String {
     let (dr, dc) = anchor;
     rewrite(formula, |r| {
         let on_target = r.sheet.as_deref().unwrap_or(own).eq_ignore_ascii_case(target);
@@ -892,7 +892,7 @@ fn moved(x: i32, at: i32, count: i32, delta: i32) -> i32 {
 }
 
 /// Renames a sheet in a formula's references.
-fn rename_in(formula: &str, from: &str, to: &str) -> String {
+pub(crate) fn rename_in(formula: &str, from: &str, to: &str) -> String {
     rewrite(formula, |r| {
         let s = r.sheet.as_deref()?;
         if !s.eq_ignore_ascii_case(from) {

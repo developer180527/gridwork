@@ -25,7 +25,7 @@ final class IronCalcEngine {
     private static let readOnly: Set<String> = [
         "history", "reset_history", "extent", "copy", "sheets", "cell_style", "named_styles", "themes",
         "cf_list", "names", "link", "settings", "functions", "complete", "layout", "render",
-        "region", "chart_data", "export_delimited", "filter_values", "table_at", "validation_at", "validation_check", "validation_invalid",
+        "region", "chart_values", "export_delimited", "filter_values", "table_at", "validation_at", "validation_check", "validation_invalid", "find",
     ]
 
     /// A new, empty workbook.

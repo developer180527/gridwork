@@ -418,8 +418,7 @@ fn sort_with_two_keys_and_refusals() {
     assert!(b.fails(json!({"op": "sort", "area": area(0, 1, 1, 4, 4), "keys": [{"column": 1}]})), "merged cells");
 }
 
-#[test]
-fn chart_data_reads_names_and_categories() {
+fn budget_book() -> Book {
     let b = Book::new();
     let grid = [["Month", "Sales", "Costs"], ["Jan", "10", "4"], ["Feb", "12", "5"], ["Mar", "", "6"]];
     for (r, row) in grid.iter().enumerate() {
@@ -429,22 +428,114 @@ fn chart_data_reads_names_and_categories() {
             }
         }
     }
-    let d = b.run(json!({"op": "chart_data", "area": area(0, 1, 1, 3, 4)}));
-    assert_eq!(d["categories"], json!(["Jan", "Feb", "Mar"]));
-    assert_eq!(d["series"][0]["name"], "Sales");
-    assert_eq!(d["series"][0]["values"], json!([10.0, 12.0, null]));
-    assert_eq!(d["series"][1]["values"], json!([4.0, 5.0, 6.0]));
+    b
+}
+
+fn corner(col: i32, row: i32) -> Value {
+    json!({"col": col, "row": row, "dx": 0, "dy": 0})
+}
+
+fn charts(b: &Book, sheet: u32) -> Value {
+    b.run(json!({"op": "layout", "sheet": sheet}))["charts"].clone()
+}
+
+#[test]
+fn charts_read_names_categories_and_values() {
+    let b = budget_book();
+    let id = b.run(json!({"op": "chart_create", "area": area(0, 1, 1, 3, 4), "kind": "column", "from": corner(4, 0), "to": corner(10, 15)}));
+    let c = &charts(&b, 0)[0];
+    assert_eq!(c["id"], id);
+    assert_eq!(c["series"][0]["name_ref"], "Sheet1!$B$1");
+    assert_eq!(c["series"][0]["categories"], "Sheet1!$A$2:$A$4");
+    assert_eq!(c["series"][1]["values"], "Sheet1!$C$2:$C$4");
+    assert_eq!(c["range"], "Sheet1!$A$1:$C$4");
+    let v = b.run(json!({"op": "chart_values", "id": id}));
+    assert_eq!(v["categories"], json!(["Jan", "Feb", "Mar"]));
+    assert_eq!(v["series"][0]["name"], "Sales");
+    assert_eq!(v["series"][0]["values"], json!([10.0, 12.0, null]));
+    assert_eq!(v["series"][1]["values"], json!([4.0, 5.0, 6.0]));
+    // Values are live.
+    b.set(0, 4, 2, "=B3+1");
+    assert_eq!(b.run(json!({"op": "chart_values", "id": id}))["series"][0]["values"][2], 13.0);
 
     // By rows: each month is a series, the header row gives categories.
-    let d = b.run(json!({"op": "chart_data", "area": area(0, 1, 1, 3, 4), "by_columns": false}));
-    assert_eq!(d["categories"], json!(["Sales", "Costs"]));
-    assert_eq!(d["series"].as_array().unwrap().len(), 3);
-    assert_eq!(d["series"][0]["name"], "Jan");
+    b.run(json!({"op": "chart_update", "id": id, "changes": {"by_columns": false}}));
+    let v = b.run(json!({"op": "chart_values", "id": id}));
+    assert_eq!(v["categories"], json!(["Sales", "Costs"]));
+    assert_eq!(v["series"].as_array().unwrap().len(), 3);
+    assert_eq!(v["series"][0]["name"], "Jan");
 
-    // Bare numbers: numbered categories and series.
-    let d = b.run(json!({"op": "chart_data", "area": area(0, 2, 2, 2, 2)}));
-    assert_eq!(d["categories"], json!(["1", "2"]));
-    assert_eq!(d["series"][1]["name"], "Series 2");
+    // Bare numbers: numbered categories and series; one series is the title.
+    let id2 = b.run(json!({"op": "chart_create", "area": area(0, 2, 3, 1, 3), "kind": "line", "from": corner(4, 20), "to": corner(9, 30)}));
+    let v = b.run(json!({"op": "chart_values", "id": id2}));
+    assert_eq!(v["categories"], json!(["1", "2", "3"]));
+    assert_eq!(v["series"][0]["name"], "Series 1");
+    assert_eq!(charts(&b, 0)[1]["title"], "Series 1");
+}
+
+#[test]
+fn charts_follow_rows_columns_and_sheets() {
+    let b = budget_book();
+    let id = b.run(json!({"op": "chart_create", "area": area(0, 1, 1, 3, 4), "kind": "column", "from": corner(4, 2), "to": corner(10, 15)}));
+    b.run(json!({"op": "insert_rows", "sheet": 0, "row": 1, "count": 2}));
+    let c = &charts(&b, 0)[0];
+    assert_eq!(c["series"][0]["values"], "Sheet1!$B$4:$B$6");
+    assert_eq!((c["from"]["row"].clone(), c["to"]["row"].clone()), (json!(4), json!(17)));
+    // A column inside the data grows it; the chart, right of it, moves.
+    b.run(json!({"op": "insert_columns", "sheet": 0, "column": 2, "count": 1}));
+    let c = &charts(&b, 0)[0];
+    assert_eq!(c["series"][0]["categories"], "Sheet1!$A$4:$A$6");
+    assert_eq!(c["series"][0]["values"], "Sheet1!$C$4:$C$6");
+    assert_eq!(c["from"]["col"], 5);
+    assert_eq!(b.run(json!({"op": "chart_values", "id": id}))["series"][1]["values"], json!([4.0, 5.0, 6.0]));
+    // One undo step each.
+    b.run(json!({"op": "undo"}));
+    b.run(json!({"op": "undo"}));
+    assert_eq!(charts(&b, 0)[0]["series"][0]["values"], "Sheet1!$B$2:$B$4");
+    b.run(json!({"op": "rename_sheet", "sheet": 0, "name": "Q1 data"}));
+    assert_eq!(charts(&b, 0)[0]["series"][0]["values"], "'Q1 data'!$B$2:$B$4");
+    assert_eq!(b.run(json!({"op": "chart_values", "id": id}))["series"][0]["values"], json!([10.0, 12.0, null]));
+
+    // Edits, moves, copies and deletes are undoable.
+    b.run(json!({"op": "chart_update", "id": id, "changes": {"kind": "bar", "grouping": "stacked", "title": "Spend", "colors": ["#FF0000"]}}));
+    let c = &charts(&b, 0)[0];
+    assert_eq!((c["kind"].clone(), c["grouping"].clone(), c["title"].clone()), (json!("bar"), json!("stacked"), json!("Spend")));
+    assert_eq!(c["series"][0]["color"], "#FF0000");
+    b.run(json!({"op": "chart_place", "id": id, "from": corner(1, 20), "to": corner(5, 30)}));
+    assert_eq!(charts(&b, 0)[0]["from"]["row"], 20);
+    let copy = b.run(json!({"op": "chart_duplicate", "id": id}));
+    assert_ne!(copy, id);
+    assert_eq!(charts(&b, 0).as_array().unwrap().len(), 2);
+    b.run(json!({"op": "chart_delete", "id": id}));
+    assert_eq!(charts(&b, 0).as_array().unwrap().len(), 1);
+    b.run(json!({"op": "undo"}));
+    assert_eq!(charts(&b, 0).as_array().unwrap().len(), 2);
+
+    // Charts go with their sheet.
+    b.run(json!({"op": "new_sheet"}));
+    b.run(json!({"op": "delete_sheet", "sheet": 0}));
+    assert_eq!(charts(&b, 0), json!([]));
+}
+
+#[test]
+fn chart_ranges_can_be_changed_and_refused() {
+    let b = budget_book();
+    let id = b.run(json!({"op": "chart_create", "area": area(0, 1, 1, 3, 4), "kind": "pie", "from": corner(4, 2), "to": corner(10, 15)}));
+    b.run(json!({"op": "chart_update", "id": id, "changes": {"range": "A1:B4"}}));
+    let c = &charts(&b, 0)[0];
+    assert_eq!(c["series"].as_array().unwrap().len(), 1);
+    assert_eq!(c["range"], "Sheet1!$A$1:$B$4");
+    assert!(b.fails(json!({"op": "chart_update", "id": id, "changes": {"range": "nonsense"}})));
+    assert!(b.fails(json!({"op": "chart_values", "id": 99})));
+    // A scatter chart takes its first column as X values.
+    b.set(0, 6, 1, "1.5");
+    b.set(0, 7, 1, "2.5");
+    b.set(0, 6, 2, "3");
+    b.set(0, 7, 2, "4");
+    let s = b.run(json!({"op": "chart_create", "area": area(0, 6, 1, 2, 2), "kind": "scatter", "from": corner(4, 2), "to": corner(10, 15)}));
+    let v = b.run(json!({"op": "chart_values", "id": s}));
+    assert_eq!(v["series"][0]["xs"], json!([1.5, 2.5]));
+    assert_eq!(v["series"][0]["values"], json!([3.0, 4.0]));
 }
 
 fn scan(path: &std::path::Path) -> Value {
@@ -1056,4 +1147,154 @@ fn validation_is_saved_and_read_back() {
     let at = again.run(json!({"op": "validation_at", "sheet": 0, "row": 3, "column": 3}));
     assert_eq!((at["kind"].clone(), at["op"].clone(), at["value1"].clone(), at["allow_blank"].clone()),
         (json!("decimal"), json!("greater"), json!("0.5"), json!(false)));
+}
+
+#[test]
+fn find_looks_in_values_or_formulas_across_sheets() {
+    let b = Book::new();
+    b.set(0, 1, 1, "Apple");
+    b.set(0, 2, 1, "pineapple");
+    b.set(0, 3, 1, "=UPPER(\"apple\")");
+    b.set(0, 1, 2, "12");
+    b.set(0, 2, 2, "=B1*2");
+    b.run(json!({"op": "new_sheet"}));
+    b.set(1, 5, 3, "Apple pie");
+    let find = |extra: Value| {
+        let mut c = json!({"op": "find", "sheet": 0, "query": "apple"});
+        for (k, v) in extra.as_object().unwrap() {
+            c[k] = v.clone();
+        }
+        b.run(c)["matches"].clone()
+    };
+    assert_eq!(find(json!({})), json!([[0, 1, 1], [0, 2, 1], [0, 3, 1]]));
+    assert_eq!(find(json!({"match_case": true})), json!([[0, 2, 1]]));
+    assert_eq!(find(json!({"whole_cell": true})), json!([[0, 1, 1], [0, 3, 1]]));
+    assert_eq!(find(json!({"all_sheets": true})), json!([[0, 1, 1], [0, 2, 1], [0, 3, 1], [1, 5, 3]]));
+    // From the second sheet, the search wraps around to the first.
+    assert_eq!(b.run(json!({"op": "find", "sheet": 1, "query": "apple", "all_sheets": true}))["matches"][0], json!([1, 5, 3]));
+    // Values show 24; formulas hold B1.
+    assert_eq!(find(json!({"query": "24"})), json!([[0, 2, 2]]));
+    assert_eq!(find(json!({"query": "B1", "look_in": "formulas"})), json!([[0, 2, 2]]));
+    assert_eq!(find(json!({"query": "24", "look_in": "formulas"})), json!([]));
+    // Numbers are found by their digits as well as how they show.
+    b.set(0, 4, 2, "$4,200.50");
+    assert_eq!(find(json!({"query": "4200.5"})), json!([[0, 4, 2]]));
+    assert_eq!(find(json!({"query": "$4,200.50", "whole_cell": true})), json!([[0, 4, 2]]));
+    assert_eq!(find(json!({"query": "*apple", "whole_cell": true, "within": {"r1": 2, "c1": 1, "r2": 3, "c2": 2}})), json!([[0, 2, 1], [0, 3, 1]]));
+}
+
+#[test]
+fn replace_edits_what_cells_hold_in_one_step() {
+    let b = Book::new();
+    b.set(0, 1, 1, "Q1 sales");
+    b.set(0, 2, 1, "q1 costs");
+    b.set(0, 3, 1, "=\"Q1\"&\" total\"");
+    b.set(0, 4, 1, "Q10");
+    let before = b.reply(json!({"op": "history"}));
+    let reply = b.run(json!({"op": "replace", "query": "Q1", "replacement": "Q2", "match_case": true,
+                             "cells": [[0, 1, 1], [0, 2, 1], [0, 3, 1], [0, 4, 1]]}));
+    assert_eq!(reply, json!({"cells": 3, "replaced": 3}));
+    assert_eq!(b.text(0, 1, 1), "Q2 sales");
+    assert_eq!(b.text(0, 2, 1), "q1 costs");
+    assert_eq!(b.text(0, 3, 1), "Q2 total");
+    assert_eq!(b.text(0, 4, 1), "Q20");
+    b.run(json!({"op": "undo"}));
+    assert_eq!(b.text(0, 1, 1), "Q1 sales");
+    assert_eq!(b.text(0, 4, 1), "Q10");
+    assert_eq!(b.reply(json!({"op": "history"}))["can_undo"], before["can_undo"]);
+    // Whole cells only, ignoring case; numbers become numbers.
+    b.set(0, 5, 1, "n/a");
+    b.run(json!({"op": "replace", "query": "N/A", "replacement": "0", "whole_cell": true, "cells": [[0, 5, 1], [0, 1, 1]]}));
+    assert_eq!(b.number(0, 5, 1), 0.0);
+    assert_eq!(b.text(0, 1, 1), "Q1 sales");
+    // A value found by what a formula shows is left alone if the formula doesn't hold it.
+    b.set(0, 6, 1, "=UPPER(\"x\")");
+    let r = b.run(json!({"op": "replace", "query": "X", "replacement": "y", "match_case": true, "cells": [[0, 6, 1]]}));
+    assert_eq!(r["cells"], 0);
+}
+
+#[test]
+fn charts_from_a_file_are_read_kept_and_replaced_when_edited() {
+    let b = open_corpus("features.xlsx");
+    let list = charts(&b, 0);
+    assert_eq!(list.as_array().unwrap().len(), 1, "{list}");
+    let c = &list[0];
+    assert_eq!((c["kind"].clone(), c["title"].clone(), c["legend"].clone()), (json!("column"), json!("Units"), json!("right")));
+    assert_eq!(c["series"][0]["values"], "'Data'!$C$2:$C$11");
+    assert_eq!(c["series"][0]["name_ref"], "'Data'!C1");
+    // A one-cell anchor becomes two corners.
+    assert_eq!((c["from"]["col"].clone(), c["from"]["row"].clone()), (json!(7), json!(1)));
+    assert!(c["to"]["col"].as_i64().unwrap() > 7 && c["to"]["row"].as_i64().unwrap() > 1, "{c}");
+    let id = c["id"].clone();
+    let v = b.run(json!({"op": "chart_values", "id": id}));
+    assert_eq!(v["series"][0]["values"].as_array().unwrap().len(), 10);
+
+    // Not edited: the file's chart is written back as it was.
+    let parts = save_parts(&b, "chart_kept");
+    let chart = part(&parts, "xl/charts/chart1.xml");
+    assert!(chart.contains("<a:prstDash val=\"solid\" />"), "{chart}");
+    assert_eq!(part(&parts, "xl/drawings/drawing1.xml").matches("<c:chart ").count(), 1);
+
+    // Edited: replaced by Gridwork's own, once.
+    b.run(json!({"op": "chart_update", "id": id, "changes": {"title": "Units sold", "kind": "line"}}));
+    let (parts, again) = save_and_reopen(&b, "chart_edited");
+    let drawing = part(&parts, "xl/drawings/drawing1.xml");
+    assert_eq!(drawing.matches("<c:chart ").count(), 1, "{drawing}");
+    let charts_in: Vec<&String> = parts.keys().filter(|k| k.starts_with("xl/charts/chart")).collect();
+    assert_eq!(charts_in.len(), 1, "{charts_in:?}");
+    let chart = part(&parts, charts_in[0]);
+    assert!(chart.contains("<c:lineChart>") && chart.contains("Units sold") && !chart.contains("prstDash"), "{chart}");
+    let c = &charts(&again, 0)[0];
+    assert_eq!((c["kind"].clone(), c["title"].clone()), (json!("line"), json!("Units sold")));
+    assert_eq!(c["series"][0]["values"], "'Data'!$C$2:$C$11");
+
+    // Deleted: gone from the file.
+    let id = c["id"].clone();
+    again.run(json!({"op": "chart_delete", "id": id}));
+    let (parts, third) = save_and_reopen(&again, "chart_deleted");
+    assert!(!parts.keys().any(|k| k.starts_with("xl/charts/chart")), "{:?}", parts.keys().collect::<Vec<_>>());
+    assert!(!part(&parts, "xl/drawings/drawing1.xml").contains("<c:chart"));
+    assert_eq!(charts(&third, 0), json!([]));
+}
+
+#[test]
+fn new_charts_are_saved_and_read_back() {
+    let b = budget_book();
+    b.run(json!({"op": "chart_create", "area": area(0, 1, 1, 3, 4), "kind": "bar", "from": corner(4, 1), "to": corner(10, 16)}));
+    let pie = b.run(json!({"op": "chart_create", "area": area(0, 1, 1, 2, 4), "kind": "doughnut", "from": corner(4, 18), "to": corner(9, 30)}));
+    b.run(json!({"op": "chart_update", "id": pie, "changes": {"labels": true, "legend": "bottom"}}));
+    b.run(json!({"op": "new_sheet"}));
+    b.run(json!({"op": "rename_sheet", "sheet": 1, "name": "Q2 & more"}));
+    b.set(1, 1, 1, "3");
+    b.set(1, 2, 1, "5");
+    let id = b.run(json!({"op": "chart_create", "area": area(1, 1, 1, 1, 2), "kind": "area", "from": corner(2, 1), "to": corner(8, 12)}));
+    b.run(json!({"op": "chart_update", "id": id, "changes": {"x_title": "Week", "y_title": "Units", "grouping": "stacked", "colors": ["#123456"]}}));
+
+    let (parts, again) = save_and_reopen(&b, "chart_new");
+    let sheet = part(&parts, "xl/worksheets/sheet1.xml");
+    assert!(sheet.contains("<drawing "), "{sheet}");
+    let drawing = part(&parts, "xl/drawings/drawing1.xml");
+    assert_eq!(drawing.matches("</xdr:twoCellAnchor>").count(), 2);
+    let charts_in: Vec<&String> = parts.keys().filter(|k| k.starts_with("xl/charts/chart")).collect();
+    assert_eq!(charts_in.len(), 3);
+    let all: String = charts_in.iter().map(|k| part(&parts, k)).collect();
+    assert!(all.contains("<c:barDir val=\"bar\"/>"));
+    assert!(all.contains("<c:f>Sheet1!$B$2:$B$4</c:f><c:numCache><c:formatCode>"));
+    assert!(all.contains("<c:f>'Q2 &amp; more'!$A$1:$A$2</c:f>"), "{all}");
+    assert!(all.contains("<c:holeSize val=\"55\"/>") && all.contains("<c:showVal val=\"1\"/>"));
+    assert!(all.contains("<a:srgbClr val=\"123456\"/>") && all.contains("<a:t>Week</a:t>"));
+
+    let first = charts(&again, 0);
+    assert_eq!(first.as_array().unwrap().len(), 2);
+    assert_eq!(first[0]["kind"], "bar");
+    assert_eq!(first[0]["from"], corner(4, 1));
+    assert_eq!(first[0]["to"], corner(10, 16));
+    assert_eq!(first[0]["series"][1]["values"], "Sheet1!$C$2:$C$4");
+    assert_eq!((first[1]["kind"].clone(), first[1]["labels"].clone(), first[1]["legend"].clone()), (json!("doughnut"), json!(true), json!("bottom")));
+    let second = &charts(&again, 1)[0];
+    assert_eq!((second["kind"].clone(), second["grouping"].clone()), (json!("area"), json!("stacked")));
+    assert_eq!((second["x_title"].clone(), second["y_title"].clone()), (json!("Week"), json!("Units")));
+    assert_eq!(second["series"][0]["color"], "#123456");
+    let v = again.run(json!({"op": "chart_values", "id": second["id"]}));
+    assert_eq!(v["series"][0]["values"], json!([3.0, 5.0]));
 }

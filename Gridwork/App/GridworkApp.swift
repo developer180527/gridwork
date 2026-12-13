@@ -32,6 +32,19 @@ struct GridworkApp: App {
                     .keyboardShortcut("d")
                 Button("Fill Right") { app.openSheet?.fillRight() }
                     .keyboardShortcut("r")
+                Divider()
+                Button("Find…") { app.openSheet?.showFind() }
+                    .keyboardShortcut("f")
+                    .disabled(app.openSheet == nil)
+                Button("Find and Replace…") { app.openSheet?.showFind(replace: true) }
+                    .keyboardShortcut("f", modifiers: [.command, .option])
+                    .disabled(app.openSheet == nil)
+                Button("Find Next") { app.openSheet?.findNext() }
+                    .keyboardShortcut("g")
+                    .disabled(app.openSheet?.finder == nil)
+                Button("Find Previous") { app.openSheet?.findNext(backward: true) }
+                    .keyboardShortcut("g", modifiers: [.command, .shift])
+                    .disabled(app.openSheet?.finder == nil)
             }
             CommandMenu("Sheet") {
                 Button("Command Palette") { app.openSheet?.isPaletteOpen = true }

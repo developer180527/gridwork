@@ -21,7 +21,7 @@ const REL_NS: &str = "http://schemas.openxmlformats.org/officeDocument/2006/rela
 // MARK: - Reading
 
 /// Worksheet part of each sheet id, from the workbook and its relationships.
-fn sheet_parts(parts: &Parts) -> HashMap<u32, String> {
+pub(crate) fn sheet_parts(parts: &Parts) -> HashMap<u32, String> {
     let mut out = HashMap::new();
     let Some(pkg) = text(parts, "_rels/.rels") else { return out };
     let Some(wb) = parse_rels(&pkg).into_iter().find(|r| r.short_kind() == "officeDocument").map(|r| resolve("", &r.target)) else { return out };
@@ -68,6 +68,7 @@ pub fn read(parts: &Parts, model: &Model) -> State {
         }
     }
     state.next_id = state.tables.iter().map(|t| t.id).max().unwrap_or(0);
+    state.charts = crate::charts_file::read(parts, model);
     state
 }
 
@@ -362,7 +363,7 @@ fn table_xml(t: &Table, original: Option<&str>) -> Result<String, String> {
 }
 
 /// Puts `fragment` among the worksheet's children in schema order.
-fn insert_child(xml: &str, name: &str, fragment: &str) -> Result<String, String> {
+pub(crate) fn insert_child(xml: &str, name: &str, fragment: &str) -> Result<String, String> {
     let rank = |n: &str| SHEET_ORDER.iter().position(|x| *x == n).unwrap_or(SHEET_ORDER.len());
     let doc = parse_doc(xml)?;
     let mine = rank(name);
@@ -371,7 +372,7 @@ fn insert_child(xml: &str, name: &str, fragment: &str) -> Result<String, String>
 }
 
 /// The prefix the worksheet uses for relationship ids, declaring it if needed.
-fn rel_prefix(xml: &str) -> Result<(String, String), String> {
+pub(crate) fn rel_prefix(xml: &str) -> Result<(String, String), String> {
     let doc = parse_doc(xml)?;
     let root = &xml[doc.root.start..doc.root.tag_end];
     for (k, v) in attrs(root) {

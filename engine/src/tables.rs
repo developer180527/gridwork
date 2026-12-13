@@ -182,6 +182,9 @@ pub struct State {
     /// Data validation rules (validation.rs).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub validations: Vec<crate::validation::Validation>,
+    /// Charts (charts.rs).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub charts: Vec<crate::charts::Chart>,
 }
 
 impl State {
@@ -203,7 +206,7 @@ impl State {
     }
 
     pub fn is_empty(&self) -> bool {
-        self.filters.is_empty() && self.tables.is_empty() && self.validations.is_empty()
+        self.filters.is_empty() && self.tables.is_empty() && self.validations.is_empty() && self.charts.is_empty()
     }
 
     /// Records the state now, for commands of other modules.
@@ -223,13 +226,17 @@ impl State {
         self.next_id = self.next_id.max(self.tables.iter().map(|t| t.id).max().unwrap_or(0)) + 1;
         self.next_id
     }
+
+    pub(crate) fn new_chart_id(&mut self) -> u32 {
+        self.charts.iter().map(|c| c.id).max().unwrap_or(0) + 1
+    }
 }
 
-fn sheet_id(model: &UserModel, sheet: u32) -> Result<u32, String> {
+pub(crate) fn sheet_id(model: &UserModel, sheet: u32) -> Result<u32, String> {
     Ok(model.get_model().workbook.worksheet(sheet)?.sheet_id)
 }
 
-fn sheet_index(model: &UserModel, sheet_id: u32) -> Option<u32> {
+pub(crate) fn sheet_index(model: &UserModel, sheet_id: u32) -> Option<u32> {
     model.get_model().workbook.worksheets.iter().position(|w| w.sheet_id == sheet_id).map(|i| i as u32)
 }
 
@@ -314,7 +321,9 @@ pub fn after(model: &mut UserModel, before: State, effect: Effect, names_before:
     let current = State::load(model);
     // Commands of this module store their own state; structural effects start from `before`.
     let mut state = if current != before { current } else { before };
-    crate::validation::follow(&mut state, &effect, names_before, &crate::validation::names(model));
+    let names_now = crate::validation::names(model);
+    crate::validation::follow(&mut state, &effect, names_before, &names_now);
+    crate::charts::follow(&mut state, &effect, names_before, &names_now);
     match effect {
         Effect::Rows { sheet, at, count } => {
             // Deleting a table's header row removes the table; its cells stay.

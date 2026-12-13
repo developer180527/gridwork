@@ -116,6 +116,21 @@ final class GridCanvas: UIView {
             }
         }
 
+        // Find matches
+        if !model.findHighlights.isEmpty {
+            ctx.saveGState()
+            for cell in model.findHighlights where pane.rows.contains(cell.row) && pane.cols.contains(cell.col) {
+                let r = vp.rect(cell).insetBy(dx: 1.5, dy: 1.5)
+                let p = UIBezierPath(roundedRect: r, cornerRadius: 3)
+                UIColor.systemYellow.withAlphaComponent(0.28).setFill()
+                p.fill()
+                UIColor.systemOrange.withAlphaComponent(0.7).setStroke()
+                p.lineWidth = 1
+                p.stroke()
+            }
+            ctx.restoreGState()
+        }
+
         // Circle Invalid Data
         if !model.invalidCells.isEmpty {
             ctx.saveGState()

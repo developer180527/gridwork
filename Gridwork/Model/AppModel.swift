@@ -34,7 +34,13 @@ final class AppModel {
     static let openableTypes: [UTType] = [.xlsx, .commaSeparatedText, .tabSeparatedText, .spreadsheet]
 
     init(isUITesting: Bool = DocumentLocations.isUITesting) {
-        if isUITesting { DocumentLocations.resetForTesting() }
+        if isUITesting {
+            DocumentLocations.resetForTesting()
+            // UI tests wait for the app to go idle before each step. Some system controls
+            // (the glass highlight of segmented controls) can keep that wait going for a
+            // minute, so tests run without animations.
+            UIView.setAnimationsEnabled(false)
+        }
         recents = RecentsStore(resetForTesting: isUITesting)
     }
 

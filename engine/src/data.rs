@@ -237,10 +237,12 @@ fn select(model: &mut UserModel, area: &Area) -> Result<(), String> {
 /// A range read as chart series. With `by_columns`, each column is a series and each
 /// row a category; otherwise the other way round. A header row (or column) of text
 /// names the series, and a leading column (or row) of text or dates names the categories.
-pub fn chart_data(model: &UserModel, area: &Area, by_columns: bool) -> Result<Value, String> {
+/// How a block of data reads as a chart: whether the first point of each line names the
+/// series, and whether the first line holds the categories. Lines are columns when
+/// `by_columns`, else rows.
+pub(crate) fn chart_shape(model: &UserModel, area: &Area, by_columns: bool) -> (bool, bool) {
     let m = model.get_model();
     let sheet = area.sheet;
-    // Address the range as (series line, category line) no matter the orientation.
     let (lines, points) = if by_columns { (area.width, area.height) } else { (area.height, area.width) };
     let cell = |line: i32, point: i32| -> (i32, i32) {
         if by_columns {
@@ -253,11 +255,6 @@ pub fn chart_data(model: &UserModel, area: &Area, by_columns: bool) -> Result<Va
         let (r, c) = cell(line, point);
         key_of(m, sheet, r, c).unwrap_or(Key::Blank)
     };
-    let text = |line: i32, point: i32| {
-        let (r, c) = cell(line, point);
-        model.get_formatted_cell_value(sheet, r, c).unwrap_or_default()
-    };
-
     // Names: the first point of each line, when that holds text and no numbers (the first
     // line may be the category line, whose first cell is the corner).
     let names_first = points > 1
@@ -267,25 +264,7 @@ pub fn chart_data(model: &UserModel, area: &Area, by_columns: bool) -> Result<Va
     let first_point = if names_first { 1 } else { 0 };
     let categories_first = lines > 1
         && (first_point..points).any(|p| matches!(key(0, p), Key::Text(_)) || is_date(model, sheet, cell(0, p)));
-    let first_line = if categories_first { 1 } else { 0 };
-
-    let categories: Vec<String> = (first_point..points)
-        .map(|p| if categories_first { text(0, p) } else { format!("{}", p - first_point + 1) })
-        .collect();
-    let mut series = Vec::new();
-    for l in first_line..lines {
-        let name = if names_first { text(l, 0) } else { format!("Series {}", l - first_line + 1) };
-        let values: Vec<Value> = (first_point..points)
-            .map(|p| match key(l, p) {
-                Key::Number(n) => json!(n),
-                _ => Value::Null,
-            })
-            .collect();
-        let (r, c) = cell(l, first_point);
-        let format = model.get_cell_style(sheet, r, c).map(|s| s.num_fmt).unwrap_or_default();
-        series.push(json!({"name": name, "values": values, "num_fmt": format}));
-    }
-    Ok(json!({"categories": categories, "series": series}))
+    (names_first, categories_first)
 }
 
 fn is_date(model: &UserModel, sheet: u32, (row, column): (i32, i32)) -> bool {

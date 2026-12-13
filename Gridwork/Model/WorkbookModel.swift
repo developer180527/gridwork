@@ -135,19 +135,30 @@ final class WorkbookModel {
     var circlesInvalidData = false
     /// Cells whose values break their rule, while circles are on.
     var invalidCells: Set<CellAddress> = []
+    /// The Find bar, while it is open.
+    var finder: FindState? {
+        didSet { findStateChanged() }
+    }
+    /// Matching cells, in search order.
+    var findMatches: [FindMatch] = []
+    var findTruncated = false
+    /// Matches on the sheet on screen, highlighted on the grid.
+    var findHighlights: Set<CellAddress> = []
+    /// The sheet the matches were searched from, and with what.
+    @ObservationIgnored var findStart = 0
+    @ObservationIgnored var findSearchedKey = ""
 
-    // MARK: Charts (kept by the app: IronCalc has no charts)
+    // MARK: Charts (engine/src/charts.rs; the sheet's are in `layout.charts`)
 
-    var charts: [ChartSpec] = []
-    var selectedChartID: UUID?
+    var selectedChartID: Int?
     /// A chart the grid should scroll into view.
-    var chartToReveal: UUID?
+    var chartToReveal: Int?
     /// Chart data by chart, with the revision it was read at.
-    @ObservationIgnored var chartDataCache: [UUID: (revision: Int, data: ChartData)] = [:]
+    @ObservationIgnored var chartDataCache: [Int: (revision: Int, data: ChartData)] = [:]
 
     /// Requests focus moves between the grid and the formula bar.
     private(set) var focusFormulaBarToken = 0
-    private(set) var focusGridToken = 0
+    var focusGridToken = 0
 
     /// The selection's frame in grid-view coordinates, reported by the grid for the floating toolbar.
     var selectionFrameInGrid: CGRect?
@@ -986,19 +997,22 @@ final class WorkbookModel {
     func refresh() {
         if let list = try? engine.query("sheets", as: [SheetInfo].self) { sheets = list }
         if !sheets.indices.contains(sheet) { sheet = max(0, sheets.count - 1) }
-        if charts.contains(where: { c in !sheets.contains { $0.id == c.sheetID } }) { pruneCharts() }
         if let l = try? engine.query("layout", ["sheet": sheet], as: SheetLayout.self) { layout = l }
+        dropMissingChartSelection()
         rebuildGeometry()
         canUndo = engine.canUndo
         canRedo = engine.canRedo
         renderCache.removeAll()
         updateInvalidCells()
+        if finder != nil { updateFind() }
         revision += 1
     }
 
     private func rebuildGeometry() {
-        let rows = min(Self.maxRows, max(Self.minRows, layout.max_row + 100, selection.maxRow + 50, layout.frozen_rows + 50))
-        let cols = min(Self.maxCols, max(Self.minCols, layout.max_column + 5, selection.maxCol + 10, layout.frozen_columns + 10))
+        // Room for the charts, too.
+        let chartRow = layout.charts.map(\.to.row).max() ?? 0, chartCol = layout.charts.map(\.to.col).max() ?? 0
+        let rows = min(Self.maxRows, max(Self.minRows, layout.max_row + 100, selection.maxRow + 50, layout.frozen_rows + 50, chartRow + 20))
+        let cols = min(Self.maxCols, max(Self.minCols, layout.max_column + 5, selection.maxCol + 10, layout.frozen_columns + 10, chartCol + 3))
         geometry = GridGeometry(layout: layout, rowCount: rows, colCount: cols)
     }
 
