@@ -14,6 +14,7 @@ struct ContentView: View {
                     .accessibilityLabel("Spreadsheet grid")
                     .accessibilityIdentifier("editor.grid")
                     .overlay(alignment: .topLeading) { selectionToolbar }
+                    .overlay(alignment: .topLeading) { filterMenuAnchor }
                     .clipped()
                 if model.isInspectorOpen {
                     InspectorPanel(model: model)
@@ -43,10 +44,29 @@ struct ContentView: View {
         .sheet(item: Binding(get: { model.sortRequest.map(SortSheetItem.init) }, set: { model.sortRequest = $0?.request })) { item in
             SortSheet(model: model, request: item.request)
         }
+        .sheet(item: $model.tableRequest) { request in
+            TableSheet(model: model, request: request)
+        }
         // The formula bar sits at the top, so the layout never needs to move for the keyboard.
         // Without this, iPadOS's floating keyboard makes SwiftUI shrink the whole window.
         // A docked keyboard is handled by the grid as extra scroll room (GridScrollView).
         .ignoresSafeArea(.keyboard)
+    }
+
+    /// An invisible view over the tapped filter button, for its menu to point at.
+    @ViewBuilder
+    private var filterMenuAnchor: some View {
+        if let request = model.filterMenu {
+            Color.clear
+                .frame(width: request.anchor.width, height: request.anchor.height)
+                .popover(isPresented: Binding(get: { model.filterMenu == request }, set: { if !$0 { model.filterMenu = nil } })) {
+                    FilterMenu(model: model, request: request)
+                        .presentationCompactAdaptation(.popover)
+                }
+                .padding(.leading, request.anchor.minX)
+                .padding(.top, request.anchor.minY)
+                .id(request.id)
+        }
     }
 
     @ViewBuilder

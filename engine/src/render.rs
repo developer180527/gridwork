@@ -146,6 +146,28 @@ fn format_color(index: i32) -> Option<String> {
     usize::try_from(index).ok().and_then(|i| colors.get(i)).map(|c| c.to_string())
 }
 
+/// A table's look, under the cell's own formatting.
+fn under_table(model: &UserModel, style: &mut RenderStyle, look: &crate::tables::Look) {
+    let color = |c: &Option<ironcalc_base::types::Color>| c.as_ref().and_then(|c| non_empty(model.resolve_color(c)));
+    if style.bg.is_none() {
+        style.bg = color(&look.bg);
+    }
+    let plain_text = style.fc.as_deref().map(|c| c.eq_ignore_ascii_case("#000000")).unwrap_or(true);
+    if plain_text {
+        if let Some(fc) = color(&look.fc) {
+            style.fc = Some(fc);
+        }
+    }
+    style.b |= look.bold;
+    let line = |c: &Option<ironcalc_base::types::Color>| color(c).map(|c| RenderBorder { s: "thin".into(), c });
+    if style.bt.is_none() {
+        style.bt = line(&look.top);
+    }
+    if style.bb.is_none() {
+        style.bb = line(&look.bottom);
+    }
+}
+
 pub fn layout(model: &UserModel, sheet: u32) -> Result<Value, String> {
     let m = model.get_model();
     let ws = m.workbook.worksheet(sheet)?;
@@ -178,6 +200,7 @@ pub fn layout(model: &UserModel, sheet: u32) -> Result<Value, String> {
         "merged": merged,
         "max_row": max_row,
         "max_column": max_column,
+        "data": crate::tables::layout_info(model, sheet),
     }))
 }
 
@@ -188,13 +211,19 @@ pub fn render(model: &UserModel, sheet: u32, r0: i32, c0: i32, r1: i32, c1: i32)
     let mut styles: Vec<RenderStyle> = Vec::new();
     let mut style_index: HashMap<String, usize> = HashMap::new();
     let mut cells = Vec::new();
+    let tables = crate::tables::tables_on(model, sheet);
+    let visible = crate::tables::Rect { r1: r0.max(1), c1: c0.max(1), r2: r1, c2: c1 };
+    let tables: Vec<_> = tables.into_iter().filter(|t| t.range.intersects(&visible)).collect();
 
     for r in r0.max(1)..=r1 {
         for c in c0.max(1)..=c1 {
             let has_cell = ws.cell(r, c).is_some();
             let link = ws.links.contains_key(&(r, c));
             let extended = model.get_extended_cell_style(sheet, r, c)?;
-            let style = render_style(model, &extended.style);
+            let mut style = render_style(model, &extended.style);
+            if let Some(t) = tables.iter().find(|t| t.range.contains(r, c)) {
+                under_table(model, &mut style, &crate::tables::look(model, t, r, c));
+            }
             let decorated = extended.data_bar.is_some() || extended.icon.is_some();
             if !has_cell && !link && !decorated && !style.draws_on_empty_cell() {
                 continue;

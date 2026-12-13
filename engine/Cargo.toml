@@ -23,3 +23,8 @@ lto = true
 codegen-units = 1
 panic = "unwind"
 strip = "debuginfo"
+
+# IronCalc's core with a few additions Gridwork needs (grouped undo, app state in the
+# undo history, editable tables). See vendor/ironcalc_base/GRIDWORK.md.
+[patch.crates-io]
+ironcalc_base = { path = "vendor/ironcalc_base" }

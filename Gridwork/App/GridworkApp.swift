@@ -62,6 +62,12 @@ struct GridworkApp: App {
                 Button("Custom Sort…") { app.openSheet?.showSortDialog() }
                     .keyboardShortcut("s", modifiers: [.command, .shift])
                 Divider()
+                Button("Filter") { app.openSheet?.toggleFilter() }
+                    .keyboardShortcut("l", modifiers: [.command, .shift])
+                Button("Reapply Filter") { app.openSheet?.reapplyFilter() }
+                Button("Format as Table…") { app.openSheet?.showTableDialog() }
+                    .keyboardShortcut("t", modifiers: [.command, .option])
+                Divider()
                 Menu("Insert Chart") {
                     ForEach(ChartKind.allCases) { kind in
                         Button(kind.title) { app.openSheet?.insertChart(kind) }

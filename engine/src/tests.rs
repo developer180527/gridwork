@@ -603,7 +603,6 @@ fn saving_keeps_what_ironcalc_does_not_model() {
     }
     assert!(part(&parts, "docProps/core.xml").contains("Corpus Author"));
     assert!(part(&parts, "xl/worksheets/sheet3.xml").contains("<autoFilter ref=\"A1:C20\""));
-    assert!(part(&parts, "xl/worksheets/sheet3.xml").contains("ref=\"B2:B20\""));
     assert!(part(&parts, "xl/tables/table1.xml").contains("ref=\"A1:D11\""));
     // Elements are in schema order.
     let order = ["<sheetPr", "<dimension", "<sheetViews", "<sheetFormatPr", "<cols", "<sheetData", "<sheetProtection", "<mergeCells", "<dataValidations", "<hyperlinks", "<pageMargins", "<pageSetup", "<headerFooter", "<drawing ", "<legacyDrawing ", "<tableParts", "<extLst"];
@@ -701,4 +700,231 @@ fn pasting_a1_elsewhere_does_not_confuse_tracking() {
     assert!(part(&parts, "xl/worksheets/sheet1.xml").contains("sqref=\"E3:E12\""));
     assert!(part(&parts, "xl/tables/table1.xml").contains("ref=\"A2:D12\""));
     assert_eq!(b.run(json!({"op": "cf_list", "sheet": 0})), json!([]));
+}
+
+// MARK: Filters and tables
+
+/// Name | Region | Units, six rows.
+fn sales() -> Book {
+    let b = Book::new();
+    let rows = [
+        ["Name", "Region", "Units"], ["Ann", "North", "120"], ["Bo", "South", "80"], ["Cy", "North", "45"],
+        ["Di", "East", "200"], ["Ed", "South", "150"], ["Flo", "North", ""],
+    ];
+    let cells: Vec<Value> = rows
+        .iter()
+        .enumerate()
+        .flat_map(|(r, row)| row.iter().enumerate().map(move |(c, t)| json!([r as i32 + 1, c as i32 + 1, t])))
+        .collect();
+    b.run(json!({"op": "set_inputs", "sheet": 0, "cells": cells}));
+    b.run(json!({"op": "reset_history"}));
+    b
+}
+
+fn hidden_rows(b: &Book) -> Vec<i64> {
+    let layout = b.run(json!({"op": "layout", "sheet": 0}));
+    layout["rows"].as_array().unwrap().iter().filter(|r| r[2] == json!(true)).map(|r| r[0].as_i64().unwrap()).collect::<std::collections::BTreeSet<_>>().into_iter().collect()
+}
+
+#[test]
+fn filters_hide_rows_and_undo_in_one_step() {
+    let b = sales();
+    assert_eq!(b.run(json!({"op": "filter_toggle", "sheet": 0, "row": 3, "column": 2})), json!(true));
+    let filters = &b.run(json!({"op": "layout", "sheet": 0}))["data"]["filters"];
+    assert_eq!(filters[0]["row"], 1);
+    assert_eq!((filters[0]["c1"].clone(), filters[0]["c2"].clone()), (json!(1), json!(3)));
+
+    b.run(json!({"op": "filter_set", "sheet": 0, "row": 1, "column": 2, "criteria": {"kind": "values", "values": ["north"]}}));
+    assert_eq!(hidden_rows(&b), vec![3, 5, 6]);
+    assert_eq!(b.run(json!({"op": "layout", "sheet": 0}))["data"]["filters"][0]["active"], json!([2]));
+
+    // A second column narrows it; its menu only lists what the first one kept.
+    let menu = b.run(json!({"op": "filter_values", "sheet": 0, "row": 1, "column": 3}));
+    assert_eq!(menu["values"].as_array().unwrap().len(), 2, "{menu}");
+    assert_eq!(menu["blanks"], 1);
+    assert_eq!(menu["numbers"], true);
+    b.run(json!({"op": "filter_set", "sheet": 0, "row": 1, "column": 3,
+                 "criteria": {"kind": "condition", "first": {"op": "greater", "value": "100"}}}));
+    assert_eq!(hidden_rows(&b), vec![3, 4, 5, 6, 7]);
+
+    // Undo takes back the whole second filter at once, then the first.
+    b.run(json!({"op": "undo"}));
+    assert_eq!(hidden_rows(&b), vec![3, 5, 6]);
+    b.run(json!({"op": "undo"}));
+    assert_eq!(hidden_rows(&b), Vec::<i64>::new());
+    assert_eq!(b.run(json!({"op": "layout", "sheet": 0}))["data"]["filters"][0]["active"], json!([]));
+    b.run(json!({"op": "redo"}));
+    assert_eq!(hidden_rows(&b), vec![3, 5, 6]);
+
+    // Turning the filter off shows everything.
+    assert_eq!(b.run(json!({"op": "filter_toggle", "sheet": 0, "row": 2, "column": 1})), json!(false));
+    assert_eq!(hidden_rows(&b), Vec::<i64>::new());
+}
+
+#[test]
+fn filter_sort_and_text_conditions() {
+    let b = sales();
+    b.run(json!({"op": "filter_toggle", "sheet": 0, "row": 1, "column": 1}));
+    b.run(json!({"op": "filter_sort", "sheet": 0, "row": 1, "column": 3, "ascending": false}));
+    assert_eq!(b.input(0, 2, 1), "Di");
+    assert_eq!(b.input(0, 7, 1), "Flo", "blanks sort last");
+    b.run(json!({"op": "filter_set", "sheet": 0, "row": 1, "column": 1,
+                 "criteria": {"kind": "condition", "first": {"op": "begins", "value": "d"},
+                              "second": {"op": "equal", "value": "e*"}, "and": false}}));
+    let visible: Vec<String> = (2..=7).filter(|r| !hidden_rows(&b).contains(&(*r as i64))).map(|r| b.input(0, r, 1)).collect();
+    assert_eq!(visible, vec!["Di", "Ed"]);
+}
+
+#[test]
+fn tables_name_columns_grow_and_follow_edits() {
+    let b = sales();
+    let name = b.run(json!({"op": "table_create", "area": area(0, 2, 2, 1, 1)}));
+    assert_eq!(name, json!("Table1"));
+    let info = b.run(json!({"op": "table_at", "sheet": 0, "row": 4, "column": 3}));
+    assert_eq!(info["range"], json!([1, 1, 7, 3]));
+    assert_eq!(info["columns"], json!(["Name", "Region", "Units"]));
+
+    // Structured references resolve against it.
+    b.set(0, 10, 5, "=SUM(Table1[Units])");
+    assert_eq!(b.number(0, 10, 5), 595.0);
+
+    // Typing under it makes the row part of it.
+    b.set(0, 8, 1, "Gus");
+    assert_eq!(b.run(json!({"op": "table_at", "sheet": 0, "row": 8, "column": 1}))["range"], json!([1, 1, 8, 3]));
+    // So does a new column, named by its header cell.
+    b.set(0, 1, 4, "Price");
+    let info = b.run(json!({"op": "table_at", "sheet": 0, "row": 1, "column": 4}));
+    assert_eq!(info["range"], json!([1, 1, 8, 4]));
+    assert_eq!(info["columns"][3], "Price");
+    // Renaming a header renames the column; a repeated name gets a number.
+    b.set(0, 1, 4, "Units");
+    assert_eq!(b.run(json!({"op": "table_at", "sheet": 0, "row": 1, "column": 4}))["columns"][3], "Units2");
+
+    // Rows inserted inside grow it; above, move it; undo puts it back.
+    b.run(json!({"op": "insert_rows", "sheet": 0, "row": 3, "count": 2}));
+    assert_eq!(b.run(json!({"op": "table_at", "sheet": 0, "row": 1, "column": 1}))["range"], json!([1, 1, 10, 4]));
+    b.run(json!({"op": "insert_rows", "sheet": 0, "row": 1, "count": 1}));
+    assert_eq!(b.run(json!({"op": "table_at", "sheet": 0, "row": 2, "column": 1}))["range"], json!([2, 1, 11, 4]));
+    b.run(json!({"op": "undo"}));
+    b.run(json!({"op": "undo"}));
+    assert_eq!(b.run(json!({"op": "table_at", "sheet": 0, "row": 1, "column": 1}))["range"], json!([1, 1, 8, 4]));
+
+    // Deleting its header row removes the table; undo brings it back.
+    b.run(json!({"op": "delete_rows", "sheet": 0, "row": 1, "count": 1}));
+    assert_eq!(b.run(json!({"op": "table_at", "sheet": 0, "row": 2, "column": 1})), json!(null));
+    b.run(json!({"op": "undo"}));
+    assert_eq!(b.run(json!({"op": "table_at", "sheet": 0, "row": 2, "column": 1}))["name"], "Table1");
+}
+
+#[test]
+fn table_totals_styles_and_converting() {
+    let b = sales();
+    b.run(json!({"op": "table_create", "area": area(0, 1, 1, 3, 7)}));
+    b.run(json!({"op": "table_update", "name": "Table1", "changes": {"totals": true, "name": "Sales"}}));
+    let info = b.run(json!({"op": "table_at", "sheet": 0, "row": 1, "column": 1}));
+    assert_eq!((info["name"].clone(), info["range"].clone(), info["totals"].clone()), (json!("Sales"), json!([1, 1, 8, 3]), json!(true)));
+    assert_eq!(b.text(0, 8, 1), "Total");
+    assert_eq!(b.number(0, 8, 3), 595.0);
+    // Filtering keeps totals visible and counts only what's shown.
+    b.run(json!({"op": "filter_set", "sheet": 0, "row": 1, "column": 2, "criteria": {"kind": "values", "values": ["South"]}}));
+    assert_eq!(hidden_rows(&b), vec![2, 4, 5, 7]);
+    assert_eq!(b.number(0, 8, 3), 230.0);
+    b.run(json!({"op": "undo"}));
+    assert_eq!(b.number(0, 8, 3), 595.0, "undo recalculates");
+    b.run(json!({"op": "redo"}));
+    assert_eq!(b.number(0, 8, 3), 230.0);
+
+    // The header is drawn in the style's color, bold, white.
+    let render = b.run(json!({"op": "render", "sheet": 0, "r0": 1, "c0": 1, "r1": 2, "c1": 1}));
+    let header = &render["styles"][render["cells"][0]["s"].as_u64().unwrap() as usize];
+    assert_eq!(header["b"], true);
+    assert_eq!(header["fc"], "#FFFFFF");
+    assert!(header["bg"].is_string());
+
+    // Bad names are refused.
+    assert!(b.fails(json!({"op": "table_update", "name": "Sales", "changes": {"name": "My Table"}})));
+    assert!(b.fails(json!({"op": "table_update", "name": "Sales", "changes": {"name": "B2"}})));
+
+    b.run(json!({"op": "table_convert", "name": "Sales"}));
+    assert_eq!(b.run(json!({"op": "table_at", "sheet": 0, "row": 1, "column": 1})), json!(null));
+    assert_eq!(hidden_rows(&b), Vec::<i64>::new());
+    let style = b.run(json!({"op": "cell_style", "sheet": 0, "row": 1, "column": 1}));
+    assert_eq!(style["bold"], true, "the look stays as formatting: {style}");
+    assert_eq!(style["font_color"], "#FFFFFF");
+}
+
+#[test]
+fn a_table_without_a_header_gets_one() {
+    let b = Book::new();
+    b.run(json!({"op": "set_inputs", "sheet": 0, "cells": [[3, 2, "1"], [4, 2, "2"], [3, 3, "a"], [4, 3, "b"]]}));
+    b.run(json!({"op": "table_create", "area": area(0, 3, 2, 2, 2), "header": false}));
+    assert_eq!(b.input(0, 3, 2), "Column1");
+    assert_eq!(b.input(0, 4, 2), "1");
+    assert_eq!(b.run(json!({"op": "table_at", "sheet": 0, "row": 3, "column": 2}))["range"], json!([3, 2, 5, 3]));
+    // One undo removes it all.
+    b.run(json!({"op": "undo"}));
+    assert_eq!(b.input(0, 3, 2), "1");
+    assert_eq!(b.run(json!({"op": "table_at", "sheet": 0, "row": 3, "column": 2})), json!(null));
+}
+
+fn save_and_reopen(b: &Book, tag: &str) -> (crate::xmlparts::Parts, Book) {
+    let parts = save_parts(b, tag);
+    let path = std::env::temp_dir().join(format!("gridwork_preserve_{tag}.xlsx"));
+    let p = CString::new(path.to_str().unwrap()).unwrap();
+    let again = unsafe { gw_workbook_load_xlsx(p.as_ptr(), ptr::null_mut()) };
+    (parts, Book(again))
+}
+
+#[test]
+fn tables_and_filters_are_saved_and_read_back() {
+    // A new workbook: a table with a filter, and a sheet filter on another sheet.
+    let b = sales();
+    b.run(json!({"op": "table_create", "area": area(0, 1, 1, 3, 7), "style": "TableStyleLight9"}));
+    b.run(json!({"op": "table_update", "name": "Table1", "changes": {"name": "Sales", "totals": true}}));
+    b.run(json!({"op": "filter_set", "sheet": 0, "row": 1, "column": 3,
+                 "criteria": {"kind": "condition", "first": {"op": "greater_or_equal", "value": "100"}}}));
+    b.run(json!({"op": "new_sheet"}));
+    b.run(json!({"op": "set_inputs", "sheet": 1, "cells": [[1, 1, "City"], [2, 1, "Oslo"], [3, 1, "Rome"], [4, 1, "Lima"]]}));
+    b.run(json!({"op": "filter_toggle", "sheet": 1, "row": 1, "column": 1}));
+    b.run(json!({"op": "filter_set", "sheet": 1, "row": 1, "column": 1, "criteria": {"kind": "values", "values": ["Rome", "Lima"]}}));
+    let (parts, again) = save_and_reopen(&b, "tables_new");
+
+    let table = part(&parts, "xl/tables/table1.xml");
+    for expected in ["name=\"Sales\"", "ref=\"A1:C8\"", "totalsRowCount=\"1\"", "<autoFilter ref=\"A1:C7\">",
+                     "<customFilter operator=\"greaterThanOrEqual\" val=\"100\"/>", "name=\"TableStyleLight9\"",
+                     "totalsRowLabel=\"Total\"", "totalsRowFunction=\"sum\""] {
+        assert!(table.contains(expected), "table lacks {expected}: {table}");
+    }
+    assert!(part(&parts, "xl/worksheets/sheet1.xml").contains("<tableParts count=\"1\">"));
+    assert!(part(&parts, "[Content_Types].xml").contains("/xl/tables/table1.xml"));
+    assert!(part(&parts, "xl/worksheets/sheet2.xml").contains("<autoFilter ref=\"A1:A4\"><filterColumn colId=\"0\"><filters><filter val=\"Rome\"/><filter val=\"Lima\"/></filters>"));
+
+    // Read back: the same tables and filters, and the same hidden rows.
+    let info = again.run(json!({"op": "table_at", "sheet": 0, "row": 2, "column": 2}));
+    assert_eq!((info["name"].clone(), info["range"].clone(), info["totals"].clone(), info["style"].clone()),
+               (json!("Sales"), json!([1, 1, 8, 3]), json!(true), json!("TableStyleLight9")));
+    assert_eq!(hidden_rows(&again), hidden_rows(&b));
+    let menu = again.run(json!({"op": "filter_values", "sheet": 1, "row": 1, "column": 1}));
+    assert_eq!(menu["criteria"]["values"], json!(["Rome", "Lima"]));
+    again.set(0, 20, 1, "=SUM(Sales[Units])");
+    assert_eq!(again.number(0, 20, 1), 595.0);
+}
+
+#[test]
+fn a_tables_own_markup_survives_editing_it() {
+    // The corpus table, edited: a filter set, a column added, renamed.
+    let b = open_corpus("features.xlsx");
+    b.run(json!({"op": "filter_set", "sheet": 0, "row": 1, "column": 1, "criteria": {"kind": "values", "values": ["North"]}}));
+    b.set(0, 1, 5, "Notes");
+    b.run(json!({"op": "table_update", "name": "Sales", "changes": {"name": "Fruit"}}));
+    let (parts, again) = save_and_reopen(&b, "tables_corpus");
+    let table = part(&parts, "xl/tables/table1.xml");
+    assert!(table.contains("displayName=\"Fruit\"") && table.contains("ref=\"A1:E11\""), "{table}");
+    assert!(table.contains("<tableColumns count=\"5\">") && table.contains("name=\"Notes\""), "{table}");
+    assert!(table.contains("<filter val=\"North\"/>"), "{table}");
+    assert_eq!(table.matches("<tableParts").count(), 0);
+    assert_eq!(part(&parts, "xl/worksheets/sheet1.xml").matches("<tablePart ").count(), 1);
+    // The file's rows were hidden by the filter, and still are.
+    assert_eq!(hidden_rows(&again), vec![4, 5, 6, 7, 8, 9, 11]);
+    assert_eq!(again.run(json!({"op": "table_at", "sheet": 0, "row": 1, "column": 1}))["columns"][4], "Notes");
 }

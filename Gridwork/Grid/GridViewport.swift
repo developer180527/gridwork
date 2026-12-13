@@ -136,3 +136,12 @@ struct GridViewport {
         return CGRect(x: r.maxX - 4, y: r.maxY - 4, width: 8, height: 8)
     }
 }
+
+extension GridViewport {
+    /// The filter button in a header cell: a small square at its right edge.
+    func filterButtonRect(_ cell: CellAddress) -> CGRect {
+        let r = rect(cell)
+        let side = max(0, min(22, r.height - 6, r.width - 6))
+        return CGRect(x: r.maxX - side - 3, y: r.midY - side / 2, width: side, height: side)
+    }
+}

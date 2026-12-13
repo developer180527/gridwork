@@ -121,6 +121,10 @@ final class WorkbookModel {
     var renamingSheet: Int?
     /// The sort dialog's request, while it is showing.
     var sortRequest: SortRequest?
+    /// A column's filter menu, open over its button.
+    var filterMenu: FilterMenuRequest?
+    /// The Format as Table dialog.
+    var tableRequest: TableRequest?
 
     // MARK: Charts (kept by the app: IronCalc has no charts)
 

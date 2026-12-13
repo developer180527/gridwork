@@ -229,6 +229,13 @@ struct StatusBar: View {
         HStack(spacing: 8) {
             SheetTabs(model: model)
             Spacer(minLength: 8)
+            if let shown = model.filterStatus {
+                Label(shown, systemImage: "line.3.horizontal.decrease")
+                    .font(.footnote.monospacedDigit())
+                    .foregroundStyle(Color.accentColor)
+                    .lineLimit(1)
+                    .accessibilityIdentifier("editor.filterStatus")
+            }
             Text(s.count == 0 ? "No numbers selected" :
                 "Sum \(ValueFormatter.string(s.sum, formatCode: format))  ·  Average \(ValueFormatter.string(s.average ?? 0, formatCode: format))  ·  Count \(s.count)")
                 .font(.footnote.monospacedDigit())

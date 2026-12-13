@@ -26,6 +26,8 @@ mod files;
 mod function_names;
 mod preserve;
 mod render;
+mod tables;
+mod tables_file;
 mod xmlparts;
 
 pub(crate) const LOCALE: &str = "en";
@@ -130,9 +132,12 @@ pub unsafe extern "C" fn gw_workbook_load_xlsx(path: *const c_char, error: *mut 
         let name = std::path::Path::new(&path).file_stem().and_then(|s| s.to_str()).unwrap_or("Workbook").to_string();
         let workbook = ironcalc::import::load_from_xlsx_bytes(&readable, &name, LOCALE, TIMEZONE).map_err(|e| e.to_string())?;
         let mut model = ironcalc_base::Model::from_workbook(workbook, LANGUAGE)?;
+        let data = tables_file::read(&parts, &model);
         let preserved = preserve::Preserved::build(parts, &mut model);
         model.evaluate();
-        Ok(GWWorkbook { model: UserModel::from_model(model), preserved: Some(preserved) })
+        let mut model = UserModel::from_model(model);
+        data.put(&mut model);
+        Ok(GWWorkbook { model, preserved: Some(preserved) })
     });
     match result {
         Ok(Ok(wb)) => Box::into_raw(Box::new(wb)),
@@ -157,14 +162,19 @@ pub unsafe extern "C" fn gw_workbook_save_xlsx(wb: *const GWWorkbook, path: *con
     // The exporter refuses to overwrite; remove any previous file first.
     let _ = std::fs::remove_file(&path);
     let save = || -> Result<(), String> {
-        match &wb.preserved {
-            Some(Ok(preserved)) => {
-                let bytes = preserved.save(wb.model.get_model())?;
-                std::fs::write(&path, bytes).map_err(|e| e.to_string())
+        let model = wb.model.get_model();
+        let data = tables::State::load(&wb.model);
+        let mut parts = match &wb.preserved {
+            Some(Ok(preserved)) => preserved.save(model)?,
+            Some(Err(why)) => return Err(format!("This workbook has content Gridwork could not read safely ({why}), so it was not saved.")),
+            None => {
+                let cursor = ironcalc::export::save_xlsx_to_writer(model, std::io::Cursor::new(Vec::new())).map_err(|e| e.to_string())?;
+                xmlparts::read_zip(&cursor.into_inner())?
             }
-            Some(Err(why)) => Err(format!("This workbook has content Gridwork could not read safely ({why}), so it was not saved.")),
-            None => ironcalc::export::save_to_xlsx(wb.model.get_model(), &path).map_err(|e| e.to_string()),
-        }
+        };
+        let original = wb.preserved.as_ref().and_then(|p| p.as_ref().ok()).map(|p| p.original());
+        tables_file::write(&mut parts, model, &data, original)?;
+        std::fs::write(&path, xmlparts::write_zip(&parts)?).map_err(|e| e.to_string())
     };
     match catch_unwind(AssertUnwindSafe(save)) {
         Ok(Ok(())) => true,

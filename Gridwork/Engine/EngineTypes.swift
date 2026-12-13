@@ -65,6 +65,8 @@ struct SheetLayout: Decodable {
     let merged: [Merge]
     let max_row: Int
     let max_column: Int
+    /// Tables and filter buttons on the sheet.
+    let data: SheetData
 
     static let empty = SheetLayout()
 
@@ -72,7 +74,139 @@ struct SheetLayout: Decodable {
         frozen_rows = 0; frozen_columns = 0; grid_lines = true
         default_row_height = 25; default_column_width = 90; default_font_size = 13
         rows = []; columns = []; merged = []; max_row = 0; max_column = 0
+        data = SheetData(tables: [], filters: [])
     }
+}
+
+// MARK: Tables and filters (engine/src/tables.rs)
+
+struct SheetData: Decodable, Equatable {
+    var tables: [TableInfo]
+    var filters: [FilterButtons]
+}
+
+/// A table on the sheet. `range` is [first row, first column, last row, last column], 1-based.
+struct TableInfo: Decodable, Equatable, Identifiable {
+    let name: String
+    let range: [Int]
+    let header: Bool
+    let totals: Bool
+    let style: String
+    let banded_rows: Bool
+    let banded_columns: Bool
+    let first_column: Bool
+    let last_column: Bool
+    let buttons: Bool
+    let columns: [String]
+
+    var id: String { name }
+
+    /// Zero-based, as the grid counts.
+    var cells: CellRange {
+        CellRange(anchor: CellAddress(row: range[0] - 1, col: range[1] - 1), focus: CellAddress(row: range[2] - 1, col: range[3] - 1))
+    }
+}
+
+/// A row of filter buttons: a table's header or a filtered range's first row (1-based).
+struct FilterButtons: Decodable, Equatable {
+    let row: Int
+    let c1: Int
+    let c2: Int
+    /// Columns with a filter set.
+    let active: [Int]
+    /// The rows the filter looks at.
+    let rows: [Int]
+
+    var dataRows: ClosedRange<Int> { (rows[0] - 1)...max(rows[0] - 1, rows[1] - 1) }
+    var headerRow: Int { row - 1 }
+    var columns: ClosedRange<Int> { (c1 - 1)...(c2 - 1) }
+    func isActive(_ col: Int) -> Bool { active.contains(col + 1) }
+}
+
+/// How a column is filtered.
+enum FilterCriteria: Codable, Equatable {
+    case values([String], blanks: Bool)
+    case condition(FilterCondition, second: FilterCondition?, and: Bool)
+    /// From a file: a kind of filter Gridwork keeps but can't edit.
+    case kept
+
+    private enum Keys: String, CodingKey { case kind, values, blanks, first, second, and, xml }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: Keys.self)
+        switch try c.decode(String.self, forKey: .kind) {
+        case "values":
+            self = .values(try c.decode([String].self, forKey: .values), blanks: try c.decodeIfPresent(Bool.self, forKey: .blanks) ?? false)
+        case "condition":
+            self = .condition(try c.decode(FilterCondition.self, forKey: .first),
+                              second: try c.decodeIfPresent(FilterCondition.self, forKey: .second),
+                              and: try c.decodeIfPresent(Bool.self, forKey: .and) ?? false)
+        default:
+            self = .kept
+        }
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: Keys.self)
+        switch self {
+        case .values(let values, let blanks):
+            try c.encode("values", forKey: .kind)
+            try c.encode(values, forKey: .values)
+            try c.encode(blanks, forKey: .blanks)
+        case .condition(let first, let second, let and):
+            try c.encode("condition", forKey: .kind)
+            try c.encode(first, forKey: .first)
+            try c.encodeIfPresent(second, forKey: .second)
+            try c.encode(and, forKey: .and)
+        case .kept:
+            try c.encode("kept", forKey: .kind)
+        }
+    }
+
+    /// As the engine's JSON arguments take it.
+    var json: [String: Any] {
+        guard let data = try? JSONEncoder().encode(self),
+              let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return [:] }
+        return object
+    }
+}
+
+struct FilterCondition: Codable, Equatable {
+    enum Op: String, Codable, CaseIterable, Identifiable {
+        case equal, not_equal, greater, greater_or_equal, less, less_or_equal, begins, ends, contains, not_contains
+        var id: String { rawValue }
+        var title: String {
+            switch self {
+            case .equal: "equals"
+            case .not_equal: "does not equal"
+            case .greater: "is greater than"
+            case .greater_or_equal: "is at least"
+            case .less: "is less than"
+            case .less_or_equal: "is at most"
+            case .begins: "begins with"
+            case .ends: "ends with"
+            case .contains: "contains"
+            case .not_contains: "does not contain"
+            }
+        }
+    }
+    var op: Op
+    var value: String
+}
+
+/// What a column's filter menu shows.
+struct FilterMenuData: Decodable {
+    struct Value: Decodable, Identifiable {
+        let text: String
+        let count: Int
+        var id: String { text.lowercased() }
+    }
+    let name: String
+    let values: [Value]
+    let blanks: Int
+    /// Mostly numbers: offer number conditions first.
+    let numbers: Bool
+    let criteria: FilterCriteria?
 }
 
 struct RenderBorder: Decodable, Equatable {

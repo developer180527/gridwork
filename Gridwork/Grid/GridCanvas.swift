@@ -109,6 +109,13 @@ final class GridCanvas: UIView {
             }
         }
 
+        // Filter buttons
+        for f in model.layout.data.filters where pane.rows.contains(f.headerRow) {
+            for c in f.columns where pane.cols.contains(c) && g.cols.size(c) > 0 && g.rows.size(f.headerRow) > 0 {
+                drawFilterButton(vp.filterButtonRect(CellAddress(row: f.headerRow, col: c)), active: f.isActive(c), ctx: ctx)
+            }
+        }
+
         // Formula references
         if model.draft != nil || model.activeInput.hasPrefix("=") {
             refColor.setStroke()
@@ -273,6 +280,23 @@ final class GridCanvas: UIView {
         edge(style.br, CGPoint(x: r.maxX, y: r.minY), CGPoint(x: r.maxX, y: r.maxY))
     }
 
+    private func drawFilterButton(_ r: CGRect, active: Bool, ctx: CGContext) {
+        guard r.width >= 8 else { return }
+        let shape = UIBezierPath(roundedRect: r, cornerRadius: 4)
+        (active ? accent : UIColor.systemBackground.withAlphaComponent(0.92)).setFill()
+        shape.fill()
+        if !active {
+            UIColor.separator.setStroke()
+            shape.lineWidth = 1
+            shape.stroke()
+        }
+        let config = UIImage.SymbolConfiguration(pointSize: r.height * 0.48, weight: .semibold)
+        let symbol = active ? "line.3.horizontal.decrease" : "chevron.down"
+        guard let image = UIImage(systemName: symbol, withConfiguration: config)?
+            .withTintColor(active ? .white : .secondaryLabel, renderingMode: .alwaysOriginal) else { return }
+        image.draw(at: CGPoint(x: r.midX - image.size.width / 2, y: r.midY - image.size.height / 2))
+    }
+
     private func drawDataBar(_ bar: RenderCell.Bar, value: Double, in r: CGRect, ctx: CGContext) {
         let area = r.insetBy(dx: 3, dy: 5)
         let axisX = area.minX + area.width * CGFloat(bar.axis)
@@ -354,6 +378,8 @@ final class GridCanvas: UIView {
             }
             ctx.restoreGState()
         }
+        // Row numbers of filtered rows are tinted, as in other spreadsheets.
+        let filtered = model.layout.data.filters.filter { !$0.active.isEmpty }.map(\.dataRows)
         for rows in vp.visibleRows {
             ctx.saveGState()
             ctx.clip(to: CGRect(x: 0, y: rows.lowerBound < g.frozenRows ? vp.hy : vp.scrollTop, width: vp.hx, height: bounds.height))
@@ -364,9 +390,11 @@ final class GridCanvas: UIView {
                     accent.withAlphaComponent(wholeRows ? 0.28 : 0.15).setFill()
                     ctx.fill(r)
                 }
+                let isFiltered = filtered.contains { $0.contains(row) }
                 ("\(row + 1)" as NSString).draw(
                     in: CGRect(x: 0, y: r.midY - headerFont.lineHeight / 2, width: vp.hx, height: headerFont.lineHeight),
-                    withAttributes: [.font: headerFont, .foregroundColor: on ? accent : UIColor.secondaryLabel, .paragraphStyle: center])
+                    withAttributes: [.font: isFiltered ? UIFont.systemFont(ofSize: 12, weight: .bold) : headerFont,
+                                     .foregroundColor: on || isFiltered ? accent : UIColor.secondaryLabel, .paragraphStyle: center])
                 if row + 1 < g.rows.count, g.rows.isHidden(row + 1) {
                     UIColor.secondaryLabel.setFill()
                     ctx.fill(CGRect(x: 4, y: r.maxY - 2, width: vp.hx - 8, height: 1))

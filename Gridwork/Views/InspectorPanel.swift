@@ -54,6 +54,9 @@ private struct CellInspector: View {
                 Text("SELECTION").font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
                 Text(model.selection.name).font(.system(.title3, design: .monospaced).weight(.semibold))
             }
+            if let table = model.activeTable {
+                TableInspectorSection(model: model, table: table)
+            }
             HStack(spacing: 8) {
                 stat("Sum", s.count > 0 ? ValueFormatter.string(s.sum, formatCode: format) : "—")
                 stat("Average", s.average.map { ValueFormatter.string($0, formatCode: format) } ?? "—")
@@ -298,6 +301,17 @@ private struct SheetInspector: View {
                 .accessibilityIdentifier("inspector.addRule")
             }
 
+            InspectorSection("Filters and Tables") {
+                HStack(spacing: 6) {
+                    Button(model.hasFilterHere ? "Remove Filter" : "Filter", systemImage: "line.3.horizontal.decrease") { model.toggleFilter() }
+                        .accessibilityIdentifier("inspector.filter")
+                    Button(model.activeTable == nil ? "Format as Table…" : "Table Options", systemImage: "tablecells") { model.showTableDialog() }
+                        .accessibilityIdentifier("inspector.formatAsTable")
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+            }
+
             InspectorSection("Charts") {
                 ForEach(model.chartsOnSheet) { spec in
                     HStack {
@@ -483,7 +497,7 @@ private struct WorkbookInspector: View {
     }
 }
 
-private struct InspectorSection<Content: View>: View {
+struct InspectorSection<Content: View>: View {
     let title: String
     @ViewBuilder let content: Content
 

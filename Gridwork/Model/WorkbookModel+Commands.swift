@@ -83,6 +83,9 @@ extension WorkbookModel {
             PaletteCommand(name: "Sort ascending", group: "Data", shortcut: "") { self.quickSort(ascending: true) },
             PaletteCommand(name: "Sort descending", group: "Data", shortcut: "") { self.quickSort(ascending: false) },
             PaletteCommand(name: "Custom sort…", group: "Data", shortcut: "⇧⌘S") { self.showSortDialog() },
+            PaletteCommand(name: "Filter", group: "Data", shortcut: "⇧⌘L") { self.toggleFilter() },
+            PaletteCommand(name: "Reapply filter", group: "Data", shortcut: "") { self.reapplyFilter() },
+            PaletteCommand(name: "Format as table…", group: "Data", shortcut: "⌥⌘T") { self.showTableDialog() },
         ]
         for preset in NumberFormatPreset.allCases {
             list.append(PaletteCommand(name: "Format as \(preset.rawValue.lowercased())", group: "Format",

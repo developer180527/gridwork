@@ -54,6 +54,36 @@ class GridworkUITestCase: XCTestCase {
         XCTAssertTrue(grid.waitForExistence(timeout: 5), "Editor did not open")
     }
 
+    // MARK: Palette and cells
+
+    /// Runs a command palette entry by its exact name.
+    func run(_ command: String, search: String? = nil, file: StaticString = #filePath, line: UInt = #line) {
+        app.buttons["editor.paletteButton"].press()
+        let field = app.textFields["palette.field"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5), file: file, line: line)
+        field.enter(search ?? command)
+        let entry = app.buttons["palette.\(command)"]
+        XCTAssertTrue(entry.waitForExistence(timeout: 5), "No palette command “\(command)”", file: file, line: line)
+        entry.press()
+        XCTAssertTrue(waitUntilGone(field), "Palette did not close", file: file, line: line)
+    }
+
+    func waitUntilGone(_ element: XCUIElement) -> Bool {
+        let exp = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: element)
+        return XCTWaiter().wait(for: [exp], timeout: 5) == .completed
+    }
+
+    func type(_ text: String, intoRow row: Int, col: Int) {
+        tapCell(row: row, col: col)
+        formulaField.press()
+        formulaField.enter(text + "\n")
+    }
+
+    func expectCell(row: Int, col: Int, _ input: String, file: StaticString = #filePath, line: UInt = #line) {
+        tapCell(row: row, col: col)
+        waitFor(formulaField, file: file, line: line) { $0 == input || (input.isEmpty && $0.hasPrefix("Type a value")) }
+    }
+
     /// Waits until an element's label (or value) satisfies a condition.
     func waitFor(_ element: XCUIElement, timeout: TimeInterval = 5,
                  file: StaticString = #filePath, line: UInt = #line,

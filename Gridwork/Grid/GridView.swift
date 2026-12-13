@@ -335,6 +335,15 @@ final class GridScrollView: UIScrollView, UIScrollViewDelegate, UIContextMenuInt
         }
     }
 
+    /// The filter button under a point, with its frame.
+    private func filterButton(at p: CGPoint, vp: GridViewport) -> (CellAddress, CGRect)? {
+        guard let model, p.x > vp.hx, p.y > vp.hy, let hit = vp.cell(at: p) else { return nil }
+        guard let f = model.layout.data.filters.first(where: { $0.headerRow == hit.row && $0.columns.contains(hit.col) }) else { return nil }
+        let frame = vp.filterButtonRect(CellAddress(row: f.headerRow, col: hit.col))
+        // A little extra room for fingers.
+        return frame.insetBy(dx: -6, dy: -6).contains(p) ? (CellAddress(row: f.headerRow, col: hit.col), frame) : nil
+    }
+
     private func isOnFillHandle(_ p: CGPoint) -> Bool {
         guard let model, let vp = viewport, model.draft == nil else { return false }
         return vp.fillHandleRect(for: model.selection).insetBy(dx: -10, dy: -10).contains(p)
@@ -373,6 +382,10 @@ final class GridScrollView: UIScrollView, UIScrollViewDelegate, UIContextMenuInt
             return
         }
         if model.selectedChartID != nil { model.selectChart(nil) }
+        if model.draft == nil, let (cell, frame) = filterButton(at: p, vp: vp) {
+            model.openFilterMenu(cell, anchor: frame)
+            return
+        }
         if p.y < vp.hy && p.x < vp.hx {
             model.selectAll()
         } else if p.y < vp.hy {

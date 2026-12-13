@@ -16,6 +16,8 @@ enum GridMenus {
                 action("Sort Descending", "arrow.down") { m.quickSort(ascending: false) },
                 action("Custom Sort…", "slider.horizontal.3") { m.showSortDialog() },
             ]),
+            action(m.hasFilterHere ? "Remove Filter" : "Filter", "line.3.horizontal.decrease") { m.toggleFilter() },
+            action(m.activeTable == nil ? "Format as Table…" : "Table Options…", "tablecells") { m.showTableDialog() },
             UIMenu(title: "Insert Chart", image: UIImage(systemName: "chart.bar"),
                    children: ChartKind.allCases.map { kind in action(kind.title, kind.symbol) { m.insertChart(kind) } }),
         ])

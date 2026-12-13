@@ -16,6 +16,7 @@ use ironcalc_base::types::{Color, Link, Style};
 use ironcalc_base::{get_all_timezones, get_supported_locales, BorderArea, ClipboardData, UserModel};
 
 use crate::data::{self, SortKey};
+use crate::tables::{self, Effect, Rect};
 use crate::{function_names, render, LANGUAGE};
 
 #[derive(Deserialize)]
@@ -122,6 +123,24 @@ pub enum Command {
     /// A sheet as CSV or TSV text, cells as displayed.
     ExportDelimited { sheet: u32, delimiter: String, #[serde(default = "default_line_end")] line_end: String },
 
+    // Filters and tables. A cell names the filter or table it is in.
+    /// Turns filter buttons on or off: a table's, or a filter on the data around the cell.
+    FilterToggle { sheet: u32, row: i32, column: i32 },
+    /// A column's values and current filter, for its filter menu.
+    FilterValues { sheet: u32, row: i32, column: i32 },
+    /// Filters a column (`criteria` null clears it) and hides the rows that don't match.
+    FilterSet { sheet: u32, row: i32, column: i32, criteria: Option<tables::Criteria> },
+    FilterClear { sheet: u32, row: i32, column: i32 },
+    FilterReapply { sheet: u32, row: i32, column: i32 },
+    FilterSort { sheet: u32, row: i32, column: i32, ascending: bool },
+    /// Makes a table of `area` (a single cell: the data around it). Returns its name.
+    TableCreate { area: Area, #[serde(default = "default_true")] header: bool, style: Option<String> },
+    TableUpdate { name: String, changes: tables::TableChanges },
+    TableResize { name: String, area: Area },
+    /// Back to plain cells, keeping the look as formatting.
+    TableConvert { name: String },
+    TableAt { sheet: u32, row: i32, column: i32 },
+
     // Drawing
     Layout { sheet: u32 },
     Render { sheet: u32, r0: i32, c0: i32, r1: i32, c1: i32 },
@@ -145,7 +164,16 @@ struct ClipboardIn {
 
 pub fn run_json(model: &mut UserModel<'static>, json: &str) -> Result<String, String> {
     let command: Command = serde_json::from_str(json).map_err(|e| format!("bad command: {e}"))?;
-    let result = run(model, command)?;
+    // One command, one undo step, with tables and filters following what it did.
+    let effect = effect_of(model, &command);
+    let before = tables::State::load(model);
+    model.begin_batch();
+    let result = run(model, command);
+    if result.is_ok() {
+        tables::after(model, before, effect);
+    }
+    model.end_batch();
+    let result = result?;
     let reply = json!({ "result": result, "can_undo": model.can_undo(), "can_redo": model.can_redo() });
     serde_json::to_string(&reply).map_err(|e| e.to_string())
 }
@@ -201,6 +229,49 @@ fn rule_kind(rule: &Value) -> String {
     }
 }
 
+/// What a command will do to rows, columns and cells, for tables and filters.
+fn effect_of(model: &UserModel, command: &Command) -> Effect {
+    use Command::*;
+    let write = |sheet: u32, rect: Rect| tables::effect(model, sheet, |s| Effect::Write { sheet: s, rect });
+    match command {
+        Undo | Redo | ResetHistory => Effect::History,
+        InsertRows { sheet, row, count } => tables::effect(model, *sheet, |s| Effect::Rows { sheet: s, at: *row, count: *count }),
+        DeleteRows { sheet, row, count } => tables::effect(model, *sheet, |s| Effect::Rows { sheet: s, at: *row, count: -*count }),
+        InsertColumns { sheet, column, count } => tables::effect(model, *sheet, |s| Effect::Columns { sheet: s, at: *column, count: *count }),
+        DeleteColumns { sheet, column, count } => tables::effect(model, *sheet, |s| Effect::Columns { sheet: s, at: *column, count: -*count }),
+        MoveRows { sheet, row, count, delta } => {
+            tables::effect(model, *sheet, |s| Effect::MoveRows { sheet: s, at: *row, count: *count, delta: *delta })
+        }
+        MoveColumns { sheet, column, count, delta } => {
+            tables::effect(model, *sheet, |s| Effect::MoveColumns { sheet: s, at: *column, count: *count, delta: *delta })
+        }
+        SetInput { sheet, row, column, .. } => write(*sheet, Rect { r1: *row, c1: *column, r2: *row, c2: *column }),
+        SetInputs { sheet, cells } if !cells.is_empty() => {
+            let r1 = cells.iter().map(|c| c.0).min().unwrap_or(1);
+            let r2 = cells.iter().map(|c| c.0).max().unwrap_or(1);
+            let c1 = cells.iter().map(|c| c.1).min().unwrap_or(1);
+            let c2 = cells.iter().map(|c| c.1).max().unwrap_or(1);
+            write(*sheet, Rect { r1, c1, r2, c2 })
+        }
+        Paste { area, clipboard, .. } => {
+            // The pasted block's size comes from the clipboard.
+            let size = serde_json::from_str::<Value>(clipboard).ok().and_then(|v| {
+                let r = v.get("range")?.as_array()?.iter().filter_map(Value::as_i64).collect::<Vec<_>>();
+                (r.len() == 4).then(|| ((r[2] - r[0] + 1) as i32, (r[3] - r[1] + 1) as i32))
+            });
+            let (h, w) = size.unwrap_or((area.height, area.width));
+            write(area.sheet, Rect { r1: area.row, c1: area.column, r2: area.row + h.max(area.height) - 1, c2: area.column + w.max(area.width) - 1 })
+        }
+        PasteText { area, text } => {
+            let lines: Vec<&str> = text.trim_end_matches(['\n', '\r']).lines().collect();
+            let h = lines.len().max(1) as i32;
+            let w = lines.iter().map(|l| l.split('\t').count()).max().unwrap_or(1) as i32;
+            write(area.sheet, Rect { r1: area.row, c1: area.column, r2: area.row + h - 1, c2: area.column + w - 1 })
+        }
+        _ => Effect::None,
+    }
+}
+
 pub fn run(model: &mut UserModel<'static>, command: Command) -> Result<Value, String> {
     use Command::*;
     Ok(match command {
@@ -214,8 +285,10 @@ pub fn run(model: &mut UserModel<'static>, command: Command) -> Result<Value, St
             Value::Null
         }
         ResetHistory => {
+            let state = tables::State::load(model);
             let bytes = model.to_bytes();
             *model = UserModel::from_bytes(&bytes, LANGUAGE)?;
+            state.put(model);
             Value::Null
         }
 
@@ -523,6 +596,18 @@ pub fn run(model: &mut UserModel<'static>, command: Command) -> Result<Value, St
             value["replace_from"] = json!(context.replace_from + shift);
             value
         }
+
+        FilterToggle { sheet, row, column } => tables::toggle_filter(model, sheet, row, column)?,
+        FilterValues { sheet, row, column } => tables::filter_values(model, sheet, row, column)?,
+        FilterSet { sheet, row, column, criteria } => tables::set_filter(model, sheet, row, column, criteria)?,
+        FilterClear { sheet, row, column } => tables::clear_filters(model, sheet, row, column)?,
+        FilterReapply { sheet, row, column } => tables::reapply(model, sheet, row, column)?,
+        FilterSort { sheet, row, column, ascending } => tables::sort_by(model, sheet, row, column, ascending)?,
+        TableCreate { area, header, style } => tables::create_table(model, area, header, style)?,
+        TableUpdate { name, changes } => tables::update_table(model, &name, changes)?,
+        TableResize { name, area } => tables::resize_table(model, &name, area)?,
+        TableConvert { name } => tables::convert_table(model, &name)?,
+        TableAt { sheet, row, column } => tables::table_at(model, sheet, row, column)?,
 
         Layout { sheet } => render::layout(model, sheet)?,
         Render { sheet, r0, c0, r1, c1 } => render::render(model, sheet, r0, c0, r1, c1)?,

@@ -658,10 +658,13 @@ pub(crate) fn is_marker(rule: &CfRule) -> bool {
 // MARK: - The carried package
 
 /// The worksheet elements IronCalc writes. Everything else is carried.
-const SHEET_OWNED: &[&str] = &["dimension", "sheetViews", "cols", "sheetData", "mergeCells", "conditionalFormatting", "hyperlinks"];
+/// The worksheet elements written fresh: IronCalc's, and filters and table parts,
+/// which tables.rs keeps (see tables_file.rs).
+const SHEET_OWNED: &[&str] =
+    &["dimension", "sheetViews", "cols", "sheetData", "mergeCells", "conditionalFormatting", "hyperlinks", "autoFilter", "tableParts"];
 
 /// CT_Worksheet child order.
-const SHEET_ORDER: &[&str] = &[
+pub(crate) const SHEET_ORDER: &[&str] = &[
     "sheetPr", "dimension", "sheetViews", "sheetFormatPr", "cols", "sheetData", "sheetCalcPr", "sheetProtection",
     "protectedRanges", "scenarios", "autoFilter", "sortState", "dataConsolidate", "customSheetViews", "mergeCells",
     "phoneticPr", "conditionalFormatting", "dataValidations", "hyperlinks", "printOptions", "pageMargins", "pageSetup",
@@ -697,8 +700,6 @@ struct SheetCarry {
 
 struct Templated {
     text: String,
-    /// For table parts: the sheet whose header cells name the columns.
-    table_sheet: Option<u32>,
 }
 
 pub(crate) struct Preserved {
@@ -763,11 +764,12 @@ impl Preserved {
             let Some(xml) = text(&original, part) else { continue };
             let doc = parse_doc(&xml)?;
 
-            // Relationships: hyperlinks are IronCalc's; the rest are carried under new ids.
+            // Relationships: hyperlinks are IronCalc's, tables are written from the
+            // workbook's state; the rest are carried under new ids.
             let mut rel_ids = HashMap::new();
             let mut rels = Vec::new();
             for r in parse_rels(&text(&original, &rels_path(part)).unwrap_or_default()) {
-                if r.short_kind() == "hyperlink" {
+                if matches!(r.short_kind(), "hyperlink" | "table") {
                     continue;
                 }
                 rel_counter += 1;
@@ -918,8 +920,13 @@ impl Preserved {
         })
     }
 
-    /// Writes the workbook: IronCalc's output with everything carried put back.
-    pub(crate) fn save(&self, model: &Model) -> Result<Vec<u8>, String> {
+    /// The package the workbook was read from.
+    pub(crate) fn original(&self) -> &Parts {
+        &self.original
+    }
+
+    /// The workbook's package: IronCalc's output with everything carried put back.
+    pub(crate) fn save(&self, model: &Model) -> Result<Parts, String> {
         let cursor = ironcalc::export::save_xlsx_to_writer(model, Cursor::new(Vec::new())).map_err(|e| e.to_string())?;
         let mut out = read_zip(&cursor.into_inner())?;
 
@@ -979,13 +986,7 @@ impl Preserved {
                 continue;
             }
             let bytes = match self.templates.get(name) {
-                Some(t) => {
-                    let mut rendered = res.render(&t.text);
-                    if let Some(sheet_id) = t.table_sheet {
-                        rendered = fix_table_columns(&rendered, model, sheet_id)?;
-                    }
-                    rendered.into_bytes()
-                }
+                Some(t) => res.render(&t.text).into_bytes(),
                 None => match self.original.get(name) {
                     Some(b) => b.clone(),
                     None => continue,
@@ -1004,7 +1005,7 @@ impl Preserved {
             }
         }
         out.insert("[Content_Types].xml".into(), types.write().into_bytes());
-        write_zip(&out)
+        Ok(out)
     }
 
     fn merge_sheet(&self, xml: &str, carry: &SheetCarry, part: &str, res: &Resolver, out: &Parts) -> Result<(String, Vec<Rel>), String> {
@@ -1154,15 +1155,11 @@ fn collect_parts(
     let no_ids = HashMap::new();
     let part_ctx = Ctx { sheet_id: ctx.sheet_id, sheet_ids: ctx.sheet_ids, rel_ids: &no_ids };
     let templated = match kind {
-        Some("drawing") => Some(Templated { text: template_drawing(&text(original, part).unwrap_or_default(), &part_ctx, reg)?, table_sheet: None }),
-        Some("vmlDrawing") => Some(Templated { text: template_vml(&text(original, part).unwrap_or_default(), &part_ctx, reg), table_sheet: None }),
+        Some("drawing") => Some(Templated { text: template_drawing(&text(original, part).unwrap_or_default(), &part_ctx, reg)? }),
+        Some("vmlDrawing") => Some(Templated { text: template_vml(&text(original, part).unwrap_or_default(), &part_ctx, reg) }),
         Some("comments") | Some("threadedComment") | Some("chart") => {
-            Some(Templated { text: template_xml(&text(original, part).unwrap_or_default(), &part_ctx, reg)?, table_sheet: None })
+            Some(Templated { text: template_xml(&text(original, part).unwrap_or_default(), &part_ctx, reg)? })
         }
-        Some("table") => Some(Templated {
-            text: template_xml(&text(original, part).unwrap_or_default(), &part_ctx, reg)?,
-            table_sheet: Some(ctx.sheet_id),
-        }),
         _ => None,
     };
     if let Some(t) = templated {
@@ -1435,62 +1432,6 @@ fn merge_core(original: &str, ours: &str) -> String {
         (Some((a, b)), Some((c, d))) => format!("{}{}{}", &original[..a], &ours[c..d], &original[b..]),
         _ => original.to_string(),
     }
-}
-
-/// A table's column names must match its header cells; rebuilds <tableColumns> from
-/// the cells after edits, keeping each surviving column's own settings.
-fn fix_table_columns(xml: &str, model: &Model, sheet_id: u32) -> Result<String, String> {
-    let doc = parse_doc(xml)?;
-    let root = &xml[doc.root.start..doc.root.tag_end];
-    if attr(root, "headerRowCount").as_deref() == Some("0") {
-        return Ok(xml.to_string());
-    }
-    let Some(area) = attr(root, "ref").as_deref().and_then(parse_area) else { return Ok(xml.to_string()) };
-    let Some(sheet) = model.workbook.worksheets.iter().position(|w| w.sheet_id == sheet_id) else { return Ok(xml.to_string()) };
-    let Some(cols_span) = doc.children.iter().find(|c| local(&c.name) == "tableColumns") else { return Ok(xml.to_string()) };
-    let cols_xml = &xml[cols_span.start..cols_span.end];
-    let cols_doc = parse_doc(cols_xml)?;
-    let existing: Vec<(String, String, u32)> = cols_doc
-        .children
-        .iter()
-        .map(|c| {
-            let tag = &cols_xml[c.start..c.tag_end];
-            (attr(tag, "name").unwrap_or_default(), cols_xml[c.start..c.end].to_string(), attr(tag, "id").and_then(|v| v.parse().ok()).unwrap_or(0))
-        })
-        .collect();
-    let (Some(c1), Some(r1)) = (area.a.col, area.a.row) else { return Ok(xml.to_string()) };
-    let c2 = area.b.and_then(|b| b.col).unwrap_or(c1);
-    let mut next_id = existing.iter().map(|e| e.2).max().unwrap_or(0) + 1;
-    let mut used: Vec<String> = Vec::new();
-    let mut items = Vec::new();
-    for (n, col) in (c1..=c2).enumerate() {
-        let mut name = model.get_formatted_cell_value(sheet as u32, r1, col).unwrap_or_default().trim().to_string();
-        if name.is_empty() {
-            name = format!("Column{}", n + 1);
-        }
-        let base = name.clone();
-        let mut k = 2;
-        while used.iter().any(|u| u.eq_ignore_ascii_case(&name)) {
-            name = format!("{base}{k}");
-            k += 1;
-        }
-        used.push(name.clone());
-        match existing.iter().find(|e| e.0 == name) {
-            Some((_, item, _)) => items.push(item.clone()),
-            None => {
-                items.push(format!("<tableColumn id=\"{next_id}\" name=\"{}\"/>", escape(&name)));
-                next_id += 1;
-            }
-        }
-    }
-    let unchanged = items.len() == existing.len() && items.iter().zip(&existing).all(|(a, b)| *a == b.1);
-    if unchanged {
-        return Ok(xml.to_string());
-    }
-    let tag = set_attr(&cols_xml[..cols_doc.root.tag_end], "count", &items.len().to_string());
-    let tag = if tag.ends_with("/>") { format!("{}>", tag.trim_end_matches("/>")) } else { tag };
-    let rebuilt = format!("{tag}{}</{}>", items.join(""), cols_doc.root.name);
-    Ok(format!("{}{rebuilt}{}", &xml[..cols_span.start], &xml[cols_span.end..]))
 }
 
 #[cfg(test)]
