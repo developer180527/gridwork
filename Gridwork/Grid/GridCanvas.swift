@@ -11,7 +11,10 @@ final class GridCanvas: UIView {
 
     private let accent = UIColor.systemBlue
     private let refColor = UIColor.systemOrange
-    private let lineColor = UIColor.separator.withAlphaComponent(0.35)
+    /// Light grey on white, dark grey on black: always visible, never louder than the data.
+    private let lineColor = UIColor { $0.userInterfaceStyle == .dark
+        ? UIColor(white: 0.24, alpha: 1)
+        : UIColor(white: 0.85, alpha: 1) }
     private let headerFill = UIColor.secondarySystemBackground
     private let selectionFill = UIColor.systemBlue.withAlphaComponent(0.10)
     private var fonts: [FontKey: UIFont] = [:]

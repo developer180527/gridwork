@@ -552,12 +552,28 @@ final class GridScrollView: UIScrollView, UIScrollViewDelegate, UIContextMenuInt
         targetedPreview()
     }
 
-    /// Lifts just the pressed cell or header, not the whole grid.
+    // The floating format bar steps aside while a menu is open.
+    func contextMenuInteraction(_ interaction: UIContextMenuInteraction, willDisplayMenuFor configuration: UIContextMenuConfiguration,
+                                animator: (any UIContextMenuInteractionAnimating)?) {
+        model?.isEditMenuVisible = true
+    }
+
+    func contextMenuInteraction(_ interaction: UIContextMenuInteraction, willEndFor configuration: UIContextMenuConfiguration,
+                                animator: (any UIContextMenuInteractionAnimating)?) {
+        model?.isEditMenuVisible = false
+    }
+
+    /// Lifts a snapshot of just the pressed cell or header. Lifting the canvas itself would
+    /// hide it while the menu is open, and the whole grid with it.
     private func targetedPreview() -> UITargetedPreview? {
-        guard !menuRect.isEmpty else { return nil }
+        guard !menuRect.isEmpty,
+              let snapshot = canvas.resizableSnapshotView(from: menuRect, afterScreenUpdates: false, withCapInsets: .zero) else { return nil }
+        snapshot.frame = CGRect(origin: .zero, size: menuRect.size)
         let parameters = UIPreviewParameters()
-        parameters.visiblePath = UIBezierPath(roundedRect: menuRect, cornerRadius: 4)
-        return UITargetedPreview(view: canvas, parameters: parameters)
+        parameters.visiblePath = UIBezierPath(roundedRect: snapshot.bounds, cornerRadius: 4)
+        parameters.backgroundColor = .systemBackground
+        let target = UIPreviewTarget(container: canvas, center: CGPoint(x: menuRect.midX, y: menuRect.midY))
+        return UITargetedPreview(view: snapshot, parameters: parameters, target: target)
     }
 
     func editMenuInteraction(_ interaction: UIEditMenuInteraction, willPresentMenuFor configuration: UIEditMenuConfiguration,
