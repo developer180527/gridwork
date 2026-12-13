@@ -1,0 +1,355 @@
+use super::*;
+use serde_json::{json, Value};
+
+struct Book(*mut GWWorkbook);
+
+impl Book {
+    fn new() -> Book {
+        let wb = unsafe { gw_workbook_new(ptr::null_mut()) };
+        assert!(!wb.is_null());
+        Book(wb)
+    }
+
+    /// Runs a command and returns the whole reply; panics with the engine's message on failure.
+    fn reply(&self, command: Value) -> Value {
+        let c = CString::new(command.to_string()).unwrap();
+        let mut error: *mut c_char = ptr::null_mut();
+        let out = unsafe { gw_command(self.0, c.as_ptr(), &mut error) };
+        if out.is_null() {
+            let message = unsafe { CStr::from_ptr(error).to_string_lossy().into_owned() };
+            panic!("{command} failed: {message}");
+        }
+        let text = unsafe { CStr::from_ptr(out).to_string_lossy().into_owned() };
+        unsafe { gw_string_free(out) };
+        serde_json::from_str(&text).unwrap()
+    }
+
+    fn run(&self, command: Value) -> Value {
+        self.reply(command)["result"].clone()
+    }
+
+    fn fails(&self, command: Value) -> bool {
+        let c = CString::new(command.to_string()).unwrap();
+        let mut error: *mut c_char = ptr::null_mut();
+        let out = unsafe { gw_command(self.0, c.as_ptr(), &mut error) };
+        unsafe { gw_string_free(error) };
+        out.is_null()
+    }
+
+    fn set(&self, sheet: u32, row: i32, column: i32, text: &str) {
+        self.run(json!({"op": "set_input", "sheet": sheet, "row": row, "column": column, "text": text}));
+    }
+
+    fn input(&self, sheet: u32, row: i32, column: i32) -> String {
+        let s = unsafe { gw_get_input(self.0, sheet, row, column) };
+        let out = unsafe { CStr::from_ptr(s).to_string_lossy().into_owned() };
+        unsafe { gw_string_free(s) };
+        out
+    }
+
+    fn number(&self, sheet: u32, row: i32, column: i32) -> f64 {
+        let v = unsafe { gw_get_value(self.0, sheet, row, column) };
+        unsafe { gw_string_free(v.text) };
+        assert!(matches!(v.kind, GWValueKind::Number), "R{row}C{column} is not a number");
+        v.number
+    }
+
+    fn text(&self, sheet: u32, row: i32, column: i32) -> String {
+        let v = unsafe { gw_get_value(self.0, sheet, row, column) };
+        let out = if v.text.is_null() { String::new() } else { unsafe { CStr::from_ptr(v.text).to_string_lossy().into_owned() } };
+        unsafe { gw_string_free(v.text) };
+        out
+    }
+
+    /// The rendered cell at (row, column) and its style.
+    fn rendered(&self, sheet: u32, row: i32, column: i32) -> (Value, Value) {
+        let r = self.run(json!({"op": "render", "sheet": sheet, "r0": row, "c0": column, "r1": row, "c1": column}));
+        let cell = r["cells"][0].clone();
+        let style = r["styles"][cell["s"].as_u64().unwrap_or(0) as usize].clone();
+        (cell, style)
+    }
+}
+
+impl Drop for Book {
+    fn drop(&mut self) {
+        unsafe { gw_workbook_free(self.0) };
+    }
+}
+
+fn area(sheet: u32, row: i32, column: i32, width: i32, height: i32) -> Value {
+    json!({"sheet": sheet, "row": row, "column": column, "width": width, "height": height})
+}
+
+#[test]
+fn formulas_evaluate_and_round_trip_xlsx() {
+    let b = Book::new();
+    b.run(json!({"op": "set_inputs", "sheet": 0, "cells": [[1, 1, "2"], [2, 1, "3"], [3, 1, "=SUM(A1:A2)*2"], [4, 1, "=1/0"], [5, 1, "hello"]]}));
+    assert_eq!(b.number(0, 3, 1), 10.0);
+    assert_eq!(b.text(0, 4, 1), "#DIV/0!");
+    assert_eq!(b.input(0, 3, 1), "=SUM(A1:A2)*2");
+    assert_eq!(b.run(json!({"op": "extent", "sheet": 0})), json!({"max_row": 5, "max_column": 1}));
+
+    let path = std::env::temp_dir().join("gridwork_engine_test.xlsx");
+    let p = CString::new(path.to_str().unwrap()).unwrap();
+    assert!(unsafe { gw_workbook_save_xlsx(b.0, p.as_ptr(), ptr::null_mut()) });
+    let loaded = unsafe { gw_workbook_load_xlsx(p.as_ptr(), ptr::null_mut()) };
+    assert!(!loaded.is_null());
+    let loaded = Book(loaded);
+    assert_eq!(loaded.number(0, 3, 1), 10.0);
+}
+
+#[test]
+fn undo_redo_and_reset_history() {
+    let b = Book::new();
+    b.set(0, 1, 1, "5");
+    let reply = b.reply(json!({"op": "history"}));
+    assert_eq!(reply["can_undo"], true);
+    b.run(json!({"op": "undo"}));
+    assert_eq!(b.input(0, 1, 1), "");
+    let reply = b.reply(json!({"op": "redo"}));
+    assert_eq!(b.input(0, 1, 1), "5");
+    assert_eq!(reply["can_redo"], false);
+    let reply = b.reply(json!({"op": "reset_history"}));
+    assert_eq!(reply["can_undo"], false);
+    assert_eq!(b.input(0, 1, 1), "5");
+}
+
+#[test]
+fn copy_paste_and_text_paste() {
+    let b = Book::new();
+    b.set(0, 1, 1, "4");
+    b.set(0, 1, 2, "=A1*2");
+    let copied = b.run(json!({"op": "copy", "area": area(0, 1, 1, 2, 1)}));
+    assert_eq!(copied["text"], "4\t8");
+    b.run(json!({"op": "paste", "area": area(0, 3, 1, 1, 1), "clipboard": copied["clipboard"], "cut": false}));
+    // The relative reference moves with the paste.
+    assert_eq!(b.input(0, 3, 2), "=A3*2");
+    assert_eq!(b.number(0, 3, 2), 8.0);
+
+    let pasted = b.run(json!({"op": "paste_text", "area": area(0, 5, 1, 1, 1), "text": "x\ty\n1\t2"}));
+    assert_eq!(pasted, json!([5, 1, 6, 2]));
+    assert_eq!(b.text(0, 5, 2), "y");
+    assert_eq!(b.number(0, 6, 2), 2.0);
+}
+
+#[test]
+fn autofill_continues_a_series() {
+    let b = Book::new();
+    b.set(0, 1, 1, "1");
+    b.set(0, 2, 1, "2");
+    b.run(json!({"op": "autofill_rows", "area": area(0, 1, 1, 1, 2), "to_row": 5}));
+    assert_eq!(b.number(0, 5, 1), 5.0);
+    b.set(0, 1, 2, "=A1*10");
+    b.run(json!({"op": "autofill_rows", "area": area(0, 1, 2, 1, 1), "to_row": 3}));
+    assert_eq!(b.input(0, 3, 2), "=A3*10");
+}
+
+#[test]
+fn rows_and_columns_insert_delete_move() {
+    let b = Book::new();
+    b.set(0, 1, 1, "1");
+    b.set(0, 2, 1, "2");
+    b.set(0, 3, 1, "=SUM(A1:A2)");
+    b.run(json!({"op": "insert_rows", "sheet": 0, "row": 2, "count": 1}));
+    assert_eq!(b.input(0, 4, 1), "=SUM(A1:A3)");
+    b.run(json!({"op": "delete_rows", "sheet": 0, "row": 2, "count": 1}));
+    assert_eq!(b.input(0, 3, 1), "=SUM(A1:A2)");
+    b.run(json!({"op": "insert_columns", "sheet": 0, "column": 1, "count": 2}));
+    assert_eq!(b.input(0, 3, 3), "=SUM(C1:C2)");
+    b.run(json!({"op": "delete_columns", "sheet": 0, "column": 1, "count": 2}));
+    b.run(json!({"op": "move_rows", "sheet": 0, "row": 1, "count": 1, "delta": 1}));
+    assert_eq!(b.number(0, 1, 1), 2.0);
+    assert_eq!(b.number(0, 2, 1), 1.0);
+}
+
+#[test]
+fn sheets_layout_and_sizes() {
+    let b = Book::new();
+    assert_eq!(b.run(json!({"op": "new_sheet"})), json!(1));
+    b.run(json!({"op": "rename_sheet", "sheet": 1, "name": "Forecast"}));
+    b.set(1, 1, 1, "7");
+    b.set(0, 1, 1, "=Forecast!A1*2");
+    assert_eq!(b.number(0, 1, 1), 14.0);
+    assert_eq!(b.run(json!({"op": "duplicate_sheet", "sheet": 1})), json!(2));
+    b.run(json!({"op": "hide_sheet", "sheet": 2, "hidden": true}));
+    b.run(json!({"op": "sheet_color", "sheet": 1, "color": "#3366FF"}));
+    let sheets = b.run(json!({"op": "sheets"}));
+    assert_eq!(sheets[1]["name"], "Forecast");
+    assert_eq!(sheets[1]["color"], "#3366FF");
+    assert_eq!(sheets[2]["state"], "hidden");
+    b.run(json!({"op": "delete_sheet", "sheet": 2}));
+    b.run(json!({"op": "move_sheet", "sheet": 1, "to": 0}));
+    assert_eq!(b.run(json!({"op": "sheets"}))[0]["name"], "Forecast");
+
+    b.run(json!({"op": "freeze", "sheet": 0, "rows": 1, "columns": 2}));
+    b.run(json!({"op": "column_widths", "sheet": 0, "start": 2, "end": 3, "width": 180.0}));
+    b.run(json!({"op": "row_heights", "sheet": 0, "start": 4, "end": 4, "height": 50.0}));
+    b.run(json!({"op": "hide_rows", "sheet": 0, "start": 6, "end": 6, "hidden": true}));
+    b.run(json!({"op": "merge", "area": area(0, 8, 1, 3, 1), "mode": "center"}));
+    let layout = b.run(json!({"op": "layout", "sheet": 0}));
+    assert_eq!(layout["frozen_rows"], 1);
+    assert_eq!(layout["frozen_columns"], 2);
+    let columns = layout["columns"].as_array().unwrap();
+    assert!(columns.contains(&json!([2, 2, 180.0, false])) && columns.contains(&json!([3, 3, 180.0, false])), "{columns:?}");
+    assert!(layout["rows"].as_array().unwrap().contains(&json!([4, 50.0, false])));
+    assert!(layout["rows"].as_array().unwrap().iter().any(|r| r[0] == 6 && r[2] == true));
+    assert_eq!(layout["merged"], json!([[8, 1, 3, 1]]));
+}
+
+#[test]
+fn styles_render() {
+    let b = Book::new();
+    b.set(0, 1, 1, "1234.5");
+    let a = area(0, 1, 1, 1, 1);
+    b.run(json!({"op": "style", "area": a, "path": "font.b", "value": "true"}));
+    b.run(json!({"op": "style", "area": a, "path": "fill.color", "value": "#FFEE00"}));
+    b.run(json!({"op": "style", "area": a, "path": "num_fmt", "value": "$#,##0.00"}));
+    b.run(json!({"op": "style", "area": a, "path": "alignment.horizontal", "value": "center"}));
+    b.run(json!({"op": "border", "area": a, "border": {"item": {"style": "thin", "color": "#000000"}, "type": "All"}}));
+    let (cell, style) = b.rendered(0, 1, 1);
+    assert_eq!(cell["t"], "$1,234.50");
+    assert_eq!(cell["k"], 1);
+    assert_eq!(style["b"], true);
+    assert_eq!(style["bg"], "#FFEE00");
+    assert_eq!(style["h"], "center");
+    assert_eq!(style["bt"]["s"], "thin");
+    let info = b.run(json!({"op": "cell_style", "sheet": 0, "row": 1, "column": 1}));
+    assert_eq!(info["bold"], true);
+    assert_eq!(info["num_fmt"], "$#,##0.00");
+
+    // Number formats can pick a color.
+    b.set(0, 2, 1, "-3");
+    b.run(json!({"op": "style", "area": area(0, 2, 1, 1, 1), "path": "num_fmt", "value": "0;[Red]-0"}));
+    assert_eq!(b.rendered(0, 2, 1).0["tc"], "#FF0000");
+
+    assert!(b.run(json!({"op": "named_styles"})).as_array().unwrap().len() > 3);
+    let name = b.run(json!({"op": "named_styles"}))[1].as_str().unwrap().to_string();
+    b.run(json!({"op": "apply_named_style", "area": area(0, 3, 1, 1, 1), "name": name}));
+    let themes = b.run(json!({"op": "themes"}));
+    let other = themes["themes"].as_array().unwrap().last().unwrap().as_str().unwrap().to_string();
+    b.run(json!({"op": "set_theme", "name": other}));
+    assert_eq!(b.run(json!({"op": "themes"}))["current"], other);
+    b.run(json!({"op": "clear", "area": a, "what": "formatting"}));
+    assert_eq!(b.rendered(0, 1, 1).1["b"], Value::Null);
+}
+
+#[test]
+fn conditional_formatting() {
+    let b = Book::new();
+    b.run(json!({"op": "set_inputs", "sheet": 0, "cells": [[1, 1, "-5"], [2, 1, "3"], [3, 1, "10"]]}));
+    let red = json!({"type": "CellIs", "operator": "LessThan", "formula": "0", "formula2": null,
+                     "format": {"font": {"color": "#C00000"}}, "stop_if_true": false});
+    b.run(json!({"op": "cf_add", "sheet": 0, "range": "A1:A3", "rule": red}));
+    assert_eq!(b.rendered(0, 1, 1).1["fc"], "#C00000");
+    assert_eq!(b.rendered(0, 2, 1).1["fc"], Value::Null);
+
+    let bar = json!({"type": "DataBar", "min": null, "max": null, "positive_color": "#638EC6",
+                     "negative_color": "#FF0000", "is_gradient": false, "show_value": true});
+    b.run(json!({"op": "cf_add", "sheet": 0, "range": "A1:A3", "rule": bar}));
+    assert!(b.rendered(0, 3, 1).0["bar"]["v"].as_f64().unwrap() > 0.5);
+    let rules = b.run(json!({"op": "cf_list", "sheet": 0}));
+    assert_eq!(rules.as_array().unwrap().len(), 2);
+    let cell_is = rules.as_array().unwrap().iter().find(|r| r["kind"] == "CellIs").expect("CellIs rule listed");
+    b.run(json!({"op": "cf_delete", "sheet": 0, "index": cell_is["index"]}));
+    assert_eq!(b.run(json!({"op": "cf_list", "sheet": 0})).as_array().unwrap().len(), 1);
+}
+
+#[test]
+fn names_links_and_arrays() {
+    let b = Book::new();
+    b.run(json!({"op": "set_inputs", "sheet": 0, "cells": [[1, 1, "2"], [2, 1, "3"]]}));
+    b.run(json!({"op": "name_new", "name": "Rate", "scope": null, "formula": "Sheet1!$A$1:$A$2"}));
+    b.set(0, 1, 3, "=SUM(Rate)");
+    assert_eq!(b.number(0, 1, 3), 5.0);
+    assert_eq!(b.run(json!({"op": "names"}))[0]["name"], "Rate");
+    b.run(json!({"op": "name_update", "name": "Rate", "scope": null, "new_name": "Rates", "new_scope": null, "formula": "Sheet1!$A$1"}));
+    assert_eq!(b.input(0, 1, 3), "=SUM(Rates)");
+    b.run(json!({"op": "name_delete", "name": "Rates", "scope": null}));
+
+    let link = json!({"type": "External", "target": "https://ironcalc.com", "tooltip": null});
+    b.run(json!({"op": "set_link", "sheet": 0, "row": 4, "column": 1, "link": link, "label": "IronCalc"}));
+    assert_eq!(b.run(json!({"op": "link", "sheet": 0, "row": 4, "column": 1}))["target"], "https://ironcalc.com");
+    assert_eq!(b.rendered(0, 4, 1).0["l"], true);
+    b.run(json!({"op": "delete_link", "sheet": 0, "row": 4, "column": 1}));
+    assert_eq!(b.run(json!({"op": "link", "sheet": 0, "row": 4, "column": 1})), Value::Null);
+
+    b.run(json!({"op": "array_formula", "area": area(0, 1, 5, 1, 2), "formula": "=A1:A2*10"}));
+    assert_eq!(b.number(0, 2, 5), 30.0);
+}
+
+#[test]
+fn locale_timezone_and_settings() {
+    let b = Book::new();
+    let settings = b.run(json!({"op": "settings"}));
+    assert_eq!(settings["locale"], "en");
+    assert!(settings["locales"].as_array().unwrap().len() > 1);
+    assert!(settings["timezones"].as_array().unwrap().iter().any(|t| t == "Europe/Berlin"));
+    b.run(json!({"op": "set_timezone", "timezone": "Asia/Kolkata"}));
+    let other = settings["locales"].as_array().unwrap().iter().find(|l| *l != "en").unwrap().clone();
+    b.run(json!({"op": "set_locale", "locale": other}));
+    let now = b.run(json!({"op": "settings"}));
+    assert_eq!(now["timezone"], "Asia/Kolkata");
+    assert_eq!(now["locale"], other);
+    assert!(b.fails(json!({"op": "set_timezone", "timezone": "Mars/Olympus"})));
+}
+
+#[test]
+fn every_listed_function_is_known_to_the_engine() {
+    let b = Book::new();
+    let names = b.run(json!({"op": "functions"}));
+    let names: Vec<String> = names.as_array().unwrap().iter().map(|n| n.as_str().unwrap().to_string()).collect();
+    assert!(names.len() >= 490, "only {} functions", names.len());
+    assert!(names.contains(&"XLOOKUP".to_string()));
+    let cells: Vec<Value> = names.iter().enumerate().map(|(i, n)| json!([i as i32 + 1, 1, format!("={n}()")])).collect();
+    b.run(json!({"op": "set_inputs", "sheet": 0, "cells": cells}));
+    for (i, n) in names.iter().enumerate() {
+        assert_ne!(b.text(0, i as i32 + 1, 1), "#NAME?", "{n} is not a function the engine knows");
+    }
+    // A misspelled name is unknown, so the check above can fail.
+    b.set(0, 1, 2, "=SUMM(1)");
+    assert_eq!(b.text(0, 1, 2), "#NAME?");
+}
+
+#[test]
+fn formula_completion() {
+    let b = Book::new();
+    let c = b.run(json!({"op": "complete", "sheet": 0, "row": 1, "column": 1, "formula": "=1+VLO", "cursor": 6}));
+    assert_eq!(c["replace_from"], 3); // the "V" in "=1+VLO"
+    assert!(c["expecting"].to_string().contains("VLO"), "{c}");
+}
+
+/// The rule shapes the app's presets send (Gridwork/Model/WorkbookModel.swift, RulePreset).
+#[test]
+fn app_rule_presets_are_accepted() {
+    let b = Book::new();
+    b.run(json!({"op": "set_inputs", "sheet": 0, "cells": [[1, 1, "1"], [2, 1, "5"], [3, 1, "9"], [4, 1, "apple"], [5, 1, "5"]]}));
+    let highlight = json!({"font": {"color": "#9C0006"}, "fill": {"color": "#FFC7CE"}});
+    let rules = vec![
+        json!({"type": "CellIs", "operator": "GreaterThan", "formula": "4", "formula2": null, "format": highlight, "stop_if_true": false}),
+        json!({"type": "CellIs", "operator": "Equal", "formula": "\"apple\"", "formula2": null, "format": highlight, "stop_if_true": false}),
+        json!({"type": "Text", "operator": "Contains", "value": "pp", "format": highlight, "stop_if_true": false}),
+        json!({"type": "AboveAverage", "format": highlight, "stop_if_true": false}),
+        json!({"type": "Top10", "rank": 10, "percent": false, "format": highlight, "stop_if_true": false}),
+        json!({"type": "DuplicateValues", "format": highlight, "stop_if_true": false}),
+        json!({"type": "Blanks", "format": {"fill": {"color": "#FFF2CC"}}, "stop_if_true": false}),
+        json!({"type": "ColorScale", "thresholds": [{"cfvo": "Min", "color": "#FFFFFF"}, {"cfvo": "Max", "color": "#63BE7B"}]}),
+        json!({"type": "ColorScale", "thresholds": [{"cfvo": "Min", "color": "#F8696B"}, {"cfvo": {"Percentile": 50}, "color": "#FFEB84"}, {"cfvo": "Max", "color": "#63BE7B"}]}),
+        json!({"type": "IconSet", "show_value": true, "thresholds": [
+            {"icon": "ArrowDown", "cfvo": {"Percent": 0}, "color": "#F8696B", "is_strict": false},
+            {"icon": "ArrowRight", "cfvo": {"Percent": 33}, "color": "#FFB628", "is_strict": false},
+            {"icon": "ArrowUp", "cfvo": {"Percent": 67}, "color": "#63BE7B", "is_strict": false}]}),
+    ];
+    for rule in rules {
+        let other = Book::new();
+        other.run(json!({"op": "set_inputs", "sheet": 0, "cells": [[1, 1, "1"], [2, 1, "5"], [3, 1, "9"]]}));
+        other.run(json!({"op": "cf_add", "sheet": 0, "range": "A1:A5", "rule": rule}));
+    }
+    // The icon set draws an arrow on the top value.
+    b.run(json!({"op": "cf_add", "sheet": 0, "range": "A1:A3", "rule": {"type": "IconSet", "show_value": true, "thresholds": [
+        {"icon": "ArrowDown", "cfvo": {"Percent": 0}, "color": "#F8696B", "is_strict": false},
+        {"icon": "ArrowUp", "cfvo": {"Percent": 50}, "color": "#63BE7B", "is_strict": false}]}}));
+    assert_eq!(b.rendered(0, 3, 1).0["icon"]["name"], "ArrowUp");
+    // A color scale paints a fill.
+    b.run(json!({"op": "cf_add", "sheet": 0, "range": "A1:A3", "rule": {"type": "ColorScale", "thresholds": [{"cfvo": "Min", "color": "#FFFFFF"}, {"cfvo": "Max", "color": "#63BE7B"}]}}));
+    assert!(b.rendered(0, 3, 1).1["bg"].is_string());
+}

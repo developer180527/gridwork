@@ -6,7 +6,7 @@ import Observation
 @MainActor
 @Observable
 final class AppModel {
-    private(set) var openSheet: SheetModel?
+    private(set) var openSheet: WorkbookModel?
     let recents: RecentsStore
     var isImporterPresented = false
     var errorMessage: String?
@@ -25,12 +25,12 @@ final class AppModel {
     // MARK: Actions
 
     func newSpreadsheet() {
-        show(SheetModel(title: "Untitled", content: .blank))
+        show(title: "Untitled", content: .blank)
     }
 
     func openSampleBudget() {
         recents.touchSample()
-        show(SheetModel(title: RecentItem.sampleName, content: .sampleBudget))
+        show(title: RecentItem.sampleName, content: .sampleBudget)
     }
 
     func presentOpenPanel() {
@@ -72,7 +72,15 @@ final class AppModel {
 
     // MARK: Private
 
-    private func show(_ sheet: SheetModel) {
+    private func show(title: String, content: WorkbookModel.Content) {
+        do {
+            show(try WorkbookModel(title: title, content: content))
+        } catch {
+            errorMessage = "Couldn’t create the spreadsheet: \(error.localizedDescription)"
+        }
+    }
+
+    private func show(_ sheet: WorkbookModel) {
         sheet.onClose = { [weak self] in self?.closeSheet() }
         openSheet = sheet
     }
@@ -84,19 +92,18 @@ final class AppModel {
 
         let name = url.deletingPathExtension().lastPathComponent
         let ext = url.pathExtension.lowercased()
-        let sheet: SheetModel
-        var note: String?
+        let sheet: WorkbookModel
         do {
             switch ext {
             case "csv", "tsv", "txt":
                 let text = try String(contentsOf: url, encoding: .utf8)
                 let rows = DelimitedText.parse(text, separator: ext == "tsv" ? "\t" : ",")
-                sheet = SheetModel(title: name, content: .rows(rows))
+                sheet = try WorkbookModel(title: name, content: .rows(rows))
+            case "xlsx", "xlsm":
+                sheet = try WorkbookModel(title: name, content: .workbook(try IronCalcEngine(xlsxAt: url)))
             default:
-                // Binary formats need the real engine (IronCalc) to read.
-                _ = try url.resourceValues(forKeys: [.fileSizeKey])
-                sheet = SheetModel(title: name, content: .blank)
-                note = "Reading .\(ext) files arrives with the calculation engine"
+                errorMessage = "Gridwork can’t open .\(ext) files yet. Save it as .xlsx or .csv and try again."
+                return
             }
         } catch {
             errorMessage = "Couldn’t open “\(url.lastPathComponent)”: \(error.localizedDescription)"
@@ -108,7 +115,6 @@ final class AppModel {
                                                                relativeTo: nil))
         recents.record(name: name, fileExtension: ext, folder: Self.folderName(for: url), bookmark: savedBookmark)
         show(sheet)
-        if let note { sheet.flash(note) }
     }
 
     private static func folderName(for url: URL) -> String {

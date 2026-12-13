@@ -25,6 +25,18 @@ final class EditorTests: GridworkUITestCase {
         waitFor(statusSummary) { $0.contains("Sum 5") }
     }
 
+    /// Uses functions the old stand-in engine never had, so this proves IronCalc is evaluating.
+    func testIronCalcEvaluatesFunctions() {
+        openBlankSheet()
+        tapCell(row: 0, col: 0)
+        formulaField.press()
+        formulaField.enter("=ROUND(PI(),2)*100\n")
+        waitFor(nameBox) { $0 == "A2" }
+        tapCell(row: 0, col: 0)
+        waitFor(formulaField) { $0 == "=ROUND(PI(),2)*100" }
+        waitFor(statusSummary) { $0.contains("Sum 314") }
+    }
+
     func testCommandPaletteFilters() {
         openSampleBudget()
         app.buttons["editor.paletteButton"].press()

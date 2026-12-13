@@ -1,7 +1,7 @@
 import SwiftUI
 
 struct TopBar: View {
-    @Bindable var model: SheetModel
+    @Bindable var model: WorkbookModel
 
     var body: some View {
         HStack(spacing: 12) {
@@ -20,6 +20,21 @@ struct TopBar: View {
                         .accessibilityIdentifier("editor.title")
                     Text("Edited just now").font(.caption2).foregroundStyle(.secondary)
                 }
+                HStack(spacing: 2) {
+                    Button { model.undo() } label: {
+                        Image(systemName: "arrow.uturn.backward").frame(width: 36, height: 36)
+                    }
+                    .disabled(!model.canUndo)
+                    .accessibilityLabel("Undo")
+                    .accessibilityIdentifier("editor.undo")
+                    Button { model.redo() } label: {
+                        Image(systemName: "arrow.uturn.forward").frame(width: 36, height: 36)
+                    }
+                    .disabled(!model.canRedo)
+                    .accessibilityLabel("Redo")
+                    .accessibilityIdentifier("editor.redo")
+                }
+                .padding(.leading, 6)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
 
@@ -57,6 +72,7 @@ struct TopBar: View {
                                     in: RoundedRectangle(cornerRadius: 10))
                 }
                 .accessibilityLabel("Toggle inspector")
+                .accessibilityIdentifier("editor.inspectorToggle")
                 Button("Share") { model.planned("Sharing") }
                     .buttonStyle(.borderedProminent)
             }
@@ -69,17 +85,23 @@ struct TopBar: View {
 }
 
 struct FormulaBar: View {
-    @Bindable var model: SheetModel
+    @Bindable var model: WorkbookModel
     @FocusState private var focused: Bool
 
     var body: some View {
+        let completion = focused ? model.completion(for: model.editingText) : nil
         HStack(spacing: 10) {
-            Text(model.selection.name)
-                .accessibilityIdentifier("editor.nameBox")
-                .font(.system(.subheadline, design: .monospaced).weight(.medium))
-                .padding(.horizontal, 10)
-                .frame(minWidth: 64, minHeight: 30)
-                .background(.quaternary.opacity(0.6), in: RoundedRectangle(cornerRadius: 8))
+            HStack(spacing: 2) {
+                Text(model.selection.name)
+                    .accessibilityIdentifier("editor.nameBox")
+                    .font(.system(.subheadline, design: .monospaced).weight(.medium))
+                    .lineLimit(1)
+                namesMenu
+            }
+            .padding(.leading, 10)
+            .padding(.trailing, 2)
+            .frame(minWidth: 64, minHeight: 30)
+            .background(.quaternary.opacity(0.6), in: RoundedRectangle(cornerRadius: 8))
             Text("fx")
                 .font(.system(.body, design: .serif).italic().weight(.semibold))
                 .foregroundStyle(.secondary)
@@ -96,57 +118,121 @@ struct FormulaBar: View {
                     model.cancelEdit()
                     return .handled
                 }
+                .onKeyPress(.tab) {
+                    guard let c = completion, let first = c.functions.first else { return .ignored }
+                    model.acceptCompletion(first, replaceFrom: c.replaceFrom)
+                    return .handled
+                }
+                .onKeyPress(.return, phases: .down) { press in
+                    // ⌘Return enters the formula as an array formula over the selection.
+                    guard press.modifiers.contains(.command) else { return .ignored }
+                    model.commitArrayFormula()
+                    return .handled
+                }
         }
         .padding(.horizontal, 16)
         .frame(height: 50)
         .overlay(alignment: .bottom) { Divider() }
         .overlay(alignment: .topLeading) {
-            if focused, let hint = FunctionDocs.hint(for: model.editingText) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(hint.signature).font(.system(.subheadline, design: .monospaced).weight(.medium))
-                    Text(hint.summary).font(.subheadline).foregroundStyle(.secondary)
-                }
-                .padding(12)
-                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))
-                .shadow(color: .black.opacity(0.12), radius: 12, y: 6)
-                .offset(x: 120, y: 48)
-            }
+            if let completion { completionPopup(completion) }
         }
         .zIndex(1)
         .onChange(of: model.focusFormulaBarToken) { focused = true }
         .onChange(of: model.focusGridToken) { focused = false }
     }
+
+    private var namesMenu: some View {
+        Menu {
+            let names = model.definedNames
+            if names.isEmpty {
+                Text("No named ranges yet")
+            } else {
+                Section("Go to") {
+                    ForEach(names) { n in
+                        Button("\(n.name)  \(n.formula)") { model.goTo(n) }
+                    }
+                }
+            }
+            Button("Name This Selection…") {
+                model.isInspectorOpen = true
+                model.inspectorTab = .sheet
+            }
+        } label: {
+            Image(systemName: "chevron.down")
+                .font(.caption2.weight(.bold))
+                .foregroundStyle(.secondary)
+                .frame(width: 22, height: 26)
+                .contentShape(Rectangle())
+        }
+        .menuIndicator(.hidden)
+        .accessibilityLabel("Named ranges")
+        .accessibilityIdentifier("editor.namesMenu")
+    }
+
+    @ViewBuilder
+    private func completionPopup(_ c: WorkbookModel.Completion) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if !c.functions.isEmpty {
+                ForEach(Array(c.functions.enumerated()), id: \.element) { i, name in
+                    Button {
+                        model.acceptCompletion(name, replaceFrom: c.replaceFrom)
+                    } label: {
+                        HStack {
+                            Text(name).font(.system(.subheadline, design: .monospaced).weight(.medium))
+                            Spacer()
+                            if let doc = FunctionDocs.doc(named: name) {
+                                Text(doc.summary).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                            }
+                            if i == 0 {
+                                Text("Tab").font(.caption2).foregroundStyle(.secondary)
+                                    .padding(.horizontal, 5).padding(.vertical, 1)
+                                    .background(.quaternary, in: RoundedRectangle(cornerRadius: 4))
+                            }
+                        }
+                        .padding(.horizontal, 12)
+                        .frame(height: 32)
+                        .contentShape(Rectangle())
+                        .background(i == 0 ? Color.accentColor.opacity(0.10) : .clear)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("completion.\(name)")
+                }
+            } else if let arg = c.argument {
+                VStack(alignment: .leading, spacing: 4) {
+                    if let doc = FunctionDocs.doc(named: arg.function) {
+                        Text(doc.signature).font(.system(.subheadline, design: .monospaced).weight(.medium))
+                        Text(doc.summary).font(.subheadline).foregroundStyle(.secondary)
+                    } else {
+                        Text("\(arg.function)(…)").font(.system(.subheadline, design: .monospaced).weight(.medium))
+                    }
+                    Text("Argument \(arg.index + 1)").font(.caption).foregroundStyle(.tint)
+                }
+                .padding(12)
+                .accessibilityIdentifier("editor.functionHint")
+            }
+        }
+        .frame(width: c.functions.isEmpty ? nil : 380, alignment: .leading)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))
+        .clipShape(RoundedRectangle(cornerRadius: 10))
+        .shadow(color: .black.opacity(0.12), radius: 12, y: 6)
+        .offset(x: 120, y: 48)
+    }
 }
 
 struct StatusBar: View {
-    let model: SheetModel
+    @Bindable var model: WorkbookModel
 
     var body: some View {
         let s = model.stats
-        HStack {
-            HStack(spacing: 4) {
-                Text("Budget")
-                    .font(.subheadline.weight(.semibold))
-                    .padding(.horizontal, 12)
-                    .frame(height: 30)
-                    .background(Color(.systemBackground), in: RoundedRectangle(cornerRadius: 8))
-                Button("Forecast") { model.flash("Only the Budget sheet exists in this build") }
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .padding(.horizontal, 8)
-                Button {
-                    model.planned("Adding sheets")
-                } label: {
-                    Image(systemName: "plus").frame(width: 30, height: 30)
-                }
-                .foregroundStyle(.secondary)
-                .accessibilityLabel("Add sheet")
-            }
-            Spacer()
+        let format = model.activeStyle.num_fmt
+        HStack(spacing: 8) {
+            SheetTabs(model: model)
+            Spacer(minLength: 8)
             Text(s.count == 0 ? "No numbers selected" :
-                "Sum \(ValueFormatter.string(s.sum, format: model.statsFormat))  ·  Average \(ValueFormatter.string(s.average ?? 0, format: model.statsFormat))  ·  Count \(s.count)")
+                "Sum \(ValueFormatter.string(s.sum, formatCode: format))  ·  Average \(ValueFormatter.string(s.average ?? 0, formatCode: format))  ·  Count \(s.count)")
                 .font(.footnote.monospacedDigit())
                 .foregroundStyle(.secondary)
+                .lineLimit(1)
                 .accessibilityIdentifier("editor.statusSummary")
         }
         .padding(.horizontal, 12)
@@ -156,18 +242,129 @@ struct StatusBar: View {
     }
 }
 
-struct SelectionToolbar: View {
-    let model: SheetModel
+/// One tab per visible sheet, with a menu for renaming, reordering, colouring and hiding.
+struct SheetTabs: View {
+    @Bindable var model: WorkbookModel
+    @State private var newName = ""
+    @FocusState private var renameFocused: Bool
+
+    private static let colors: [(String, String)] = [
+        ("Red", "#E5484D"), ("Orange", "#F76B15"), ("Yellow", "#FFC53D"), ("Green", "#30A46C"),
+        ("Teal", "#12A594"), ("Blue", "#0090FF"), ("Purple", "#8E4EC6"), ("Pink", "#D6409F"),
+    ]
 
     var body: some View {
+        HStack(spacing: 4) {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 4) {
+                    ForEach(model.visibleSheets, id: \.info.id) { item in
+                        tab(item.index, item.info)
+                    }
+                }
+            }
+            .frame(maxWidth: 560)
+            .fixedSize(horizontal: true, vertical: false)
+            Button { model.addSheet() } label: {
+                Image(systemName: "plus").frame(width: 30, height: 30)
+            }
+            .foregroundStyle(.secondary)
+            .accessibilityLabel("Add sheet")
+            .accessibilityIdentifier("sheet.add")
+            if !model.hiddenSheets.isEmpty {
+                Menu {
+                    ForEach(model.hiddenSheets, id: \.info.id) { item in
+                        Button("Show “\(item.info.name)”") { model.setSheetHidden(item.index, false) }
+                    }
+                } label: {
+                    Image(systemName: "eye.slash").frame(width: 30, height: 30)
+                }
+                .foregroundStyle(.secondary)
+                .accessibilityLabel("Hidden sheets")
+                .accessibilityIdentifier("sheet.hiddenMenu")
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func tab(_ index: Int, _ info: SheetInfo) -> some View {
+        let selected = index == model.sheet
+        Group {
+            if model.renamingSheet == index {
+                TextField("Sheet name", text: $newName)
+                    .textFieldStyle(.plain)
+                    .font(.subheadline.weight(.semibold))
+                    .frame(width: max(80, CGFloat(newName.count) * 9))
+                    .focused($renameFocused)
+                    .onSubmit { finishRename(index) }
+                    .onKeyPress(.escape) {
+                        model.renamingSheet = nil
+                        return .handled
+                    }
+                    .onAppear {
+                        newName = info.name
+                        renameFocused = true
+                    }
+                    .onChange(of: renameFocused) { _, focused in
+                        if !focused { finishRename(index) }
+                    }
+                    .accessibilityIdentifier("sheet.renameField")
+            } else {
+                Text(info.name)
+                    .font(.subheadline.weight(selected ? .semibold : .regular))
+                    .foregroundStyle(selected ? .primary : .secondary)
+            }
+        }
+        .padding(.horizontal, 12)
+        .frame(height: 30)
+        .background(selected ? Color(.systemBackground) : .clear, in: RoundedRectangle(cornerRadius: 8))
+        .overlay(alignment: .bottom) {
+            if let color = Color(hex: info.color) {
+                Capsule().fill(color).frame(height: 3).padding(.horizontal, 8).padding(.bottom, 1)
+            }
+        }
+        .contentShape(Rectangle())
+        .onTapGesture(count: 2) { model.renamingSheet = index }
+        .onTapGesture { model.selectSheet(index) }
+        .contextMenu {
+            Button("Rename", systemImage: "pencil") { model.renamingSheet = index }
+            Button("Duplicate", systemImage: "plus.square.on.square") { model.duplicateSheet(index) }
+            Button("Move Left", systemImage: "arrow.left") { model.moveSheet(index, by: -1) }
+                .disabled(index == 0)
+            Button("Move Right", systemImage: "arrow.right") { model.moveSheet(index, by: 1) }
+                .disabled(index == model.sheets.count - 1)
+            Menu("Tab Color", systemImage: "paintpalette") {
+                ForEach(Self.colors, id: \.0) { name, hex in
+                    Button(name) { model.setSheetColor(index, hex) }
+                }
+                Button("None") { model.setSheetColor(index, "") }
+            }
+            Button("Hide", systemImage: "eye.slash") { model.setSheetHidden(index, true) }
+            Button("Delete", systemImage: "trash", role: .destructive) { model.deleteSheet(index) }
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
+        .accessibilityIdentifier("sheet.tab.\(info.name)")
+    }
+
+    private func finishRename(_ index: Int) {
+        guard model.renamingSheet == index else { return }
+        model.renamingSheet = nil
+        model.renameSheet(index, to: newName)
+    }
+}
+
+struct SelectionToolbar: View {
+    let model: WorkbookModel
+
+    var body: some View {
+        let style = model.activeStyle
         HStack(spacing: 2) {
             chip("Σ Sum") { model.autoSum() }
-            chip("$ Currency") { model.setFormat(.currency) }
-            Button { model.toggleBold() } label: {
-                Image(systemName: "bold").frame(width: 40, height: 36)
-            }
-            .accessibilityLabel("Bold")
-            chip("Chart") { model.planned("Charts") }
+            chip("$ Currency") { model.setNumberFormat(.currency) }
+            iconButton("bold", "Bold", on: style.bold) { model.toggleBold() }
+            iconButton("italic", "Italic", on: style.italic) { model.toggleItalic() }
+            iconButton("arrow.down.to.line", "Fill Down", on: false) { model.fillDown() }
+                .disabled(model.selection.minRow == model.selection.maxRow)
             Divider().frame(height: 20)
             Button { model.isPaletteOpen = true } label: {
                 Image(systemName: "ellipsis").frame(width: 40, height: 36)
@@ -187,82 +384,19 @@ struct SelectionToolbar: View {
             Text(title).padding(.horizontal, 12).frame(height: 36)
         }
     }
-}
 
-struct InspectorPanel: View {
-    @Bindable var model: SheetModel
-
-    var body: some View {
-        let s = model.stats
-        ScrollView {
-            VStack(alignment: .leading, spacing: 22) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("SELECTION").font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
-                    Text(model.selection.name).font(.system(.title3, design: .monospaced).weight(.semibold))
-                }
-                HStack(spacing: 8) {
-                    stat("Sum", s.count > 0 ? ValueFormatter.string(s.sum, format: model.statsFormat) : "—")
-                    stat("Average", s.average.map { ValueFormatter.string($0, format: model.statsFormat) } ?? "—")
-                    stat("Count", "\(s.count)")
-                }
-                section("Number format") {
-                    Picker("Number format", selection: Binding(
-                        get: { model.format(at: model.activeCell) },
-                        set: { model.setFormat($0) })) {
-                        ForEach(NumberFormat.allCases) { Text($0.rawValue).tag($0) }
-                    }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
-                }
-                section("Style") {
-                    Toggle(isOn: Binding(get: { model.selectionIsBold }, set: { _ in model.toggleBold() })) {
-                        Label("Bold", systemImage: "bold")
-                    }
-                    .toggleStyle(.button)
-                }
-                section("Rules") {
-                    Toggle("Highlight negative numbers", isOn: $model.highlightNegatives)
-                        .font(.subheadline)
-                }
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("Suggested").font(.caption.weight(.semibold)).foregroundStyle(.tint)
-                    Text("This range looks like monthly figures. Chart it as a grouped bar?")
-                        .font(.subheadline)
-                    Button("Insert chart") { model.planned("Charts") }
-                        .buttonStyle(.borderedProminent)
-                        .controlSize(.small)
-                }
-                .padding(12)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Color.accentColor.opacity(0.08), in: RoundedRectangle(cornerRadius: 12))
-            }
-            .padding(16)
+    private func iconButton(_ symbol: String, _ label: String, on: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .frame(width: 38, height: 36)
+                .background(on ? Color.accentColor.opacity(0.15) : .clear, in: RoundedRectangle(cornerRadius: 8))
         }
-        .frame(width: 290)
-        .background(Color(.secondarySystemBackground).opacity(0.5))
-        .overlay(alignment: .leading) { Divider() }
-    }
-
-    private func stat(_ title: String, _ value: String) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(title).font(.caption2).foregroundStyle(.secondary)
-            Text(value).font(.footnote.weight(.semibold).monospacedDigit()).lineLimit(1).minimumScaleFactor(0.7)
-        }
-        .padding(8)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color(.systemBackground), in: RoundedRectangle(cornerRadius: 10))
-    }
-
-    private func section<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(title).font(.caption.weight(.semibold))
-            content()
-        }
+        .accessibilityLabel(label)
     }
 }
 
 struct CommandPalette: View {
-    @Bindable var model: SheetModel
+    @Bindable var model: WorkbookModel
     @State private var query = ""
     @FocusState private var focused: Bool
 
@@ -279,11 +413,12 @@ struct CommandPalette: View {
             VStack(spacing: 0) {
                 HStack(spacing: 10) {
                     Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-                    TextField("Try “currency”, “sum”, “pivot”…", text: $query)
+                    TextField("Try “currency”, “freeze”, “insert row”…", text: $query)
                         .font(.title3)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                         .focused($focused)
+                        .accessibilityIdentifier("palette.field")
                         .onSubmit { if let first = matches.first { run(first) } }
                         .onKeyPress(.escape) {
                             close()
@@ -316,6 +451,7 @@ struct CommandPalette: View {
                                             in: RoundedRectangle(cornerRadius: 10))
                             }
                             .buttonStyle(.plain)
+                            .accessibilityIdentifier("palette.\(c.name)")
                         }
                         if matches.isEmpty {
                             Text("No matching command.")
@@ -344,5 +480,13 @@ struct CommandPalette: View {
     private func close() {
         model.isPaletteOpen = false
         model.cancelEdit()
+    }
+}
+
+extension Color {
+    /// "#RRGGBB"; nil for "" or anything else.
+    init?(hex: String) {
+        guard let ui = UIColor(hex: hex) else { return nil }
+        self.init(uiColor: ui)
     }
 }

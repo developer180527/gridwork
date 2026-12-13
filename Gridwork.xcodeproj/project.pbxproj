@@ -8,18 +8,28 @@
 
 /* Begin PBXBuildFile section */
 		01265E593EB1E3FEF055CD6D /* AppModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7D4C8E490493C089BC01F937 /* AppModel.swift */; };
+		02764205584B03AC0B09885B /* GridMenus.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7FA10305B369BFEB9F4A482D /* GridMenus.swift */; };
 		0D64770A26E1C8B3EE7C3B1C /* HomeScreenTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E8349F743A3A23BF35DE6F25 /* HomeScreenTests.swift */; };
 		0E8FC2DF1F5D84E0DC28F3B7 /* EditorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2F7DDE8E01F2562794C9BB15 /* EditorTests.swift */; };
+		1F69696A2F891D5CE8B8D427 /* Formulas.swift in Sources */ = {isa = PBXBuildFile; fileRef = 371911F8D3CB7CF7F08A2E11 /* Formulas.swift */; };
+		328B5BD8855523057F4B9748 /* GridViewport.swift in Sources */ = {isa = PBXBuildFile; fileRef = E013E519FB6198CDE94598FA /* GridViewport.swift */; };
+		384359C6819C88FD2C934694 /* WorkbookModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5D9D243D9CBCA3D5D4627890 /* WorkbookModel.swift */; };
 		3A95AF913A0F01FF03924CDF /* GridworkApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 99FC8E31F68C596A89E32865 /* GridworkApp.swift */; };
+		4C24752E241E3BF1889D96E8 /* IronCalcEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E031F87034E5D34A0796168 /* IronCalcEngine.swift */; };
+		537A05F0740517D20D61D750 /* GridCanvas.swift in Sources */ = {isa = PBXBuildFile; fileRef = 89C9A0DC42B560A16C6135C7 /* GridCanvas.swift */; };
 		710374C919A3B2743C6024EC /* HomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8A16FF63EAD22DA16D4852EA /* HomeView.swift */; };
 		7C1FA8F604E0FCB115434611 /* RecentsStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 94CBD84B56B7B9D274B22D41 /* RecentsStore.swift */; };
 		8F9040A617E26E7924C5CEDD /* CellAddress.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4009C456E64BF44BBC0DC0B3 /* CellAddress.swift */; };
 		98059C237687850907495A40 /* GridView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 47D20142AE3EB7929F6103B4 /* GridView.swift */; };
-		9E445458D4F759C7FE0CAC11 /* SpreadsheetEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00BF7A14C2F44E21833E6FEC /* SpreadsheetEngine.swift */; };
-		9F217AAE9DF177D337555532 /* SheetModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 39504269AC8D559A90B94A75 /* SheetModel.swift */; };
+		A40303154E640F0CEB594A26 /* InspectorPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3896382669260776ECA3B313 /* InspectorPanel.swift */; };
+		A6AE899C8693E15C4CEB9CE0 /* GridworkEngine.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = 8AB231935E8C817DB6C8F05A /* GridworkEngine.xcframework */; };
+		BA6CC19EA8B482906C1CF3E5 /* WorkbookModel+Commands.swift in Sources */ = {isa = PBXBuildFile; fileRef = 58612D450FC7BC97ACF16AB0 /* WorkbookModel+Commands.swift */; };
+		C18EE449A409DEB9EC0E4053 /* EngineTypes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3FC10EE49C9428F88A524801 /* EngineTypes.swift */; };
+		D162CAAC4FA58CE74CAF7DF5 /* GridGeometry.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4CD1C217EC360C5ED6D6F839 /* GridGeometry.swift */; };
 		D56FDD5935B4B7DC4A219A59 /* ChromeViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7ADFCD32CD3BE10E0FC8ABD /* ChromeViews.swift */; };
 		F2B897B320E409A848297254 /* GridworkUITestCase.swift in Sources */ = {isa = PBXBuildFile; fileRef = E9F42801E89D9F9E667613F6 /* GridworkUITestCase.swift */; };
 		F4B798EDEBEA9386D3379457 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD00F17E12813FABA76A904C /* ContentView.swift */; };
+		F883E615C7C061A7A83AFA67 /* WorkbookFeatureTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6E46D37AB6CB71C04ABC04A5 /* WorkbookFeatureTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -33,31 +43,62 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
-		00BF7A14C2F44E21833E6FEC /* SpreadsheetEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpreadsheetEngine.swift; sourceTree = "<group>"; };
 		0A36D8F53E2E1C0AA4D54778 /* Gridwork.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = Gridwork.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		2F7DDE8E01F2562794C9BB15 /* EditorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EditorTests.swift; sourceTree = "<group>"; };
 		314A7575372D64CF8EFC3BDB /* GridworkUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = GridworkUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
-		39504269AC8D559A90B94A75 /* SheetModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SheetModel.swift; sourceTree = "<group>"; };
+		371911F8D3CB7CF7F08A2E11 /* Formulas.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Formulas.swift; sourceTree = "<group>"; };
+		3896382669260776ECA3B313 /* InspectorPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InspectorPanel.swift; sourceTree = "<group>"; };
+		3FC10EE49C9428F88A524801 /* EngineTypes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EngineTypes.swift; sourceTree = "<group>"; };
 		4009C456E64BF44BBC0DC0B3 /* CellAddress.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CellAddress.swift; sourceTree = "<group>"; };
 		47D20142AE3EB7929F6103B4 /* GridView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GridView.swift; sourceTree = "<group>"; };
+		4CD1C217EC360C5ED6D6F839 /* GridGeometry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GridGeometry.swift; sourceTree = "<group>"; };
+		58612D450FC7BC97ACF16AB0 /* WorkbookModel+Commands.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "WorkbookModel+Commands.swift"; sourceTree = "<group>"; };
+		5D9D243D9CBCA3D5D4627890 /* WorkbookModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkbookModel.swift; sourceTree = "<group>"; };
+		6E46D37AB6CB71C04ABC04A5 /* WorkbookFeatureTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkbookFeatureTests.swift; sourceTree = "<group>"; };
 		7D4C8E490493C089BC01F937 /* AppModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppModel.swift; sourceTree = "<group>"; };
+		7E031F87034E5D34A0796168 /* IronCalcEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IronCalcEngine.swift; sourceTree = "<group>"; };
+		7FA10305B369BFEB9F4A482D /* GridMenus.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GridMenus.swift; sourceTree = "<group>"; };
 		84A782D3EB4F00F3884E03B5 /* Gridwork-mac.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = "Gridwork-mac.entitlements"; sourceTree = "<group>"; };
+		89C9A0DC42B560A16C6135C7 /* GridCanvas.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GridCanvas.swift; sourceTree = "<group>"; };
 		8A16FF63EAD22DA16D4852EA /* HomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeView.swift; sourceTree = "<group>"; };
+		8AB231935E8C817DB6C8F05A /* GridworkEngine.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; name = GridworkEngine.xcframework; path = Frameworks/GridworkEngine.xcframework; sourceTree = "<group>"; };
 		94CBD84B56B7B9D274B22D41 /* RecentsStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecentsStore.swift; sourceTree = "<group>"; };
 		99FC8E31F68C596A89E32865 /* GridworkApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GridworkApp.swift; sourceTree = "<group>"; };
 		A7ADFCD32CD3BE10E0FC8ABD /* ChromeViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChromeViews.swift; sourceTree = "<group>"; };
 		AD00F17E12813FABA76A904C /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
+		C5AB86CF605393AC9A710A90 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		E013E519FB6198CDE94598FA /* GridViewport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GridViewport.swift; sourceTree = "<group>"; };
 		E8349F743A3A23BF35DE6F25 /* HomeScreenTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeScreenTests.swift; sourceTree = "<group>"; };
 		E9F42801E89D9F9E667613F6 /* GridworkUITestCase.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GridworkUITestCase.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
+/* Begin PBXFrameworksBuildPhase section */
+		AEC42D31B011B1B319353AC7 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A6AE899C8693E15C4CEB9CE0 /* GridworkEngine.xcframework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
 /* Begin PBXGroup section */
+		043E188369D042FAA150AA1B /* Frameworks */ = {
+			isa = PBXGroup;
+			children = (
+				8AB231935E8C817DB6C8F05A /* GridworkEngine.xcframework */,
+			);
+			name = Frameworks;
+			sourceTree = "<group>";
+		};
 		21391587535409B1F6A24FFD /* Views */ = {
 			isa = PBXGroup;
 			children = (
 				A7ADFCD32CD3BE10E0FC8ABD /* ChromeViews.swift */,
 				AD00F17E12813FABA76A904C /* ContentView.swift */,
 				8A16FF63EAD22DA16D4852EA /* HomeView.swift */,
+				3896382669260776ECA3B313 /* InspectorPanel.swift */,
 			);
 			path = Views;
 			sourceTree = "<group>";
@@ -65,7 +106,11 @@
 		264B8F0C37CBF8B78EE93D8F /* Grid */ = {
 			isa = PBXGroup;
 			children = (
+				89C9A0DC42B560A16C6135C7 /* GridCanvas.swift */,
+				4CD1C217EC360C5ED6D6F839 /* GridGeometry.swift */,
+				7FA10305B369BFEB9F4A482D /* GridMenus.swift */,
 				47D20142AE3EB7929F6103B4 /* GridView.swift */,
+				E013E519FB6198CDE94598FA /* GridViewport.swift */,
 			);
 			path = Grid;
 			sourceTree = "<group>";
@@ -91,6 +136,7 @@
 			isa = PBXGroup;
 			children = (
 				84A782D3EB4F00F3884E03B5 /* Gridwork-mac.entitlements */,
+				C5AB86CF605393AC9A710A90 /* Info.plist */,
 				2D0FAA74411B6095C6A0BB98 /* App */,
 				91B72F19B7F89EB876A3D0A6 /* Engine */,
 				264B8F0C37CBF8B78EE93D8F /* Grid */,
@@ -104,7 +150,9 @@
 			isa = PBXGroup;
 			children = (
 				4009C456E64BF44BBC0DC0B3 /* CellAddress.swift */,
-				00BF7A14C2F44E21833E6FEC /* SpreadsheetEngine.swift */,
+				3FC10EE49C9428F88A524801 /* EngineTypes.swift */,
+				371911F8D3CB7CF7F08A2E11 /* Formulas.swift */,
+				7E031F87034E5D34A0796168 /* IronCalcEngine.swift */,
 			);
 			path = Engine;
 			sourceTree = "<group>";
@@ -115,6 +163,7 @@
 				2F7DDE8E01F2562794C9BB15 /* EditorTests.swift */,
 				E9F42801E89D9F9E667613F6 /* GridworkUITestCase.swift */,
 				E8349F743A3A23BF35DE6F25 /* HomeScreenTests.swift */,
+				6E46D37AB6CB71C04ABC04A5 /* WorkbookFeatureTests.swift */,
 			);
 			path = GridworkUITests;
 			sourceTree = "<group>";
@@ -124,6 +173,7 @@
 			children = (
 				7F1D8C488D84F6D4F26D24E1 /* Gridwork */,
 				94F57FF12CB16949D923C3CD /* GridworkUITests */,
+				043E188369D042FAA150AA1B /* Frameworks */,
 				72F4120A586252A045B46084 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -133,7 +183,8 @@
 			children = (
 				7D4C8E490493C089BC01F937 /* AppModel.swift */,
 				94CBD84B56B7B9D274B22D41 /* RecentsStore.swift */,
-				39504269AC8D559A90B94A75 /* SheetModel.swift */,
+				5D9D243D9CBCA3D5D4627890 /* WorkbookModel.swift */,
+				58612D450FC7BC97ACF16AB0 /* WorkbookModel+Commands.swift */,
 			);
 			path = Model;
 			sourceTree = "<group>";
@@ -164,6 +215,7 @@
 			buildConfigurationList = BF34EFB0720BB7912AB2717D /* Build configuration list for PBXNativeTarget "Gridwork" */;
 			buildPhases = (
 				404515EE8CD0586414A868A9 /* Sources */,
+				AEC42D31B011B1B319353AC7 /* Frameworks */,
 			);
 			buildRules = (
 			);
@@ -225,12 +277,20 @@
 				8F9040A617E26E7924C5CEDD /* CellAddress.swift in Sources */,
 				D56FDD5935B4B7DC4A219A59 /* ChromeViews.swift in Sources */,
 				F4B798EDEBEA9386D3379457 /* ContentView.swift in Sources */,
+				C18EE449A409DEB9EC0E4053 /* EngineTypes.swift in Sources */,
+				1F69696A2F891D5CE8B8D427 /* Formulas.swift in Sources */,
+				537A05F0740517D20D61D750 /* GridCanvas.swift in Sources */,
+				D162CAAC4FA58CE74CAF7DF5 /* GridGeometry.swift in Sources */,
+				02764205584B03AC0B09885B /* GridMenus.swift in Sources */,
 				98059C237687850907495A40 /* GridView.swift in Sources */,
+				328B5BD8855523057F4B9748 /* GridViewport.swift in Sources */,
 				3A95AF913A0F01FF03924CDF /* GridworkApp.swift in Sources */,
 				710374C919A3B2743C6024EC /* HomeView.swift in Sources */,
+				A40303154E640F0CEB594A26 /* InspectorPanel.swift in Sources */,
+				4C24752E241E3BF1889D96E8 /* IronCalcEngine.swift in Sources */,
 				7C1FA8F604E0FCB115434611 /* RecentsStore.swift in Sources */,
-				9F217AAE9DF177D337555532 /* SheetModel.swift in Sources */,
-				9E445458D4F759C7FE0CAC11 /* SpreadsheetEngine.swift in Sources */,
+				BA6CC19EA8B482906C1CF3E5 /* WorkbookModel+Commands.swift in Sources */,
+				384359C6819C88FD2C934694 /* WorkbookModel.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -241,6 +301,7 @@
 				0E8FC2DF1F5D84E0DC28F3B7 /* EditorTests.swift in Sources */,
 				F2B897B320E409A848297254 /* GridworkUITestCase.swift in Sources */,
 				0D64770A26E1C8B3EE7C3B1C /* HomeScreenTests.swift in Sources */,
+				F883E615C7C061A7A83AFA67 /* WorkbookFeatureTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -262,10 +323,14 @@
 				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = "Gridwork/Gridwork-mac.entitlements";
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				CURRENT_PROJECT_VERSION = 1;
+				FRAMEWORK_SEARCH_PATHS = (
+					"$(inherited)",
+					"\"Frameworks\"",
+				);
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Gridwork/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = Gridwork;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
-				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
@@ -430,10 +495,14 @@
 				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = "Gridwork/Gridwork-mac.entitlements";
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				CURRENT_PROJECT_VERSION = 1;
+				FRAMEWORK_SEARCH_PATHS = (
+					"$(inherited)",
+					"\"Frameworks\"",
+				);
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Gridwork/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = Gridwork;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
-				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";

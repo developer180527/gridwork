@@ -9,32 +9,66 @@ struct GridworkApp: App {
             RootView(app: app)
         }
         .commands {
-            CommandGroup(replacing: .newItem) {
+            // Inserted rather than replacing `.newItem`: Mac Catalyst ignores the replacement
+            // and keeps its own File items, so a replacement there showed nothing of ours.
+            CommandGroup(before: .newItem) {
                 Button("New Spreadsheet") { app.newSpreadsheet() }
                     .keyboardShortcut("n")
                 Button("Open…") { app.presentOpenPanel() }
                     .keyboardShortcut("o")
                 Button("Close Spreadsheet") { app.closeSheet() }
-                    .keyboardShortcut("w")
+                    .keyboardShortcut("w", modifiers: [.command, .shift])
                     .disabled(app.openSheet == nil)
+                Divider()
+            }
+            CommandGroup(after: .pasteboard) {
+                Divider()
+                Button("Fill Down") { app.openSheet?.fillDown() }
+                    .keyboardShortcut("d")
+                Button("Fill Right") { app.openSheet?.fillRight() }
+                    .keyboardShortcut("r")
             }
             CommandMenu("Sheet") {
                 Button("Command Palette") { app.openSheet?.isPaletteOpen = true }
                     .keyboardShortcut("k")
                 Button("AutoSum") { app.openSheet?.autoSum() }
                     .keyboardShortcut("=", modifiers: .option)
+                Divider()
+                Button("Insert Row Above") { app.openSheet?.insertRows(above: true) }
+                Button("Insert Column Left") { app.openSheet?.insertColumns(left: true) }
+                Button("Delete Rows") { app.openSheet?.deleteRows() }
+                Button("Delete Columns") { app.openSheet?.deleteColumns() }
+                Divider()
+                Button("Add Sheet") { app.openSheet?.addSheet() }
+                    .keyboardShortcut("t", modifiers: [.command, .shift])
+                Button("Next Sheet") { app.openSheet?.cycleSheet(1) }
+                    .keyboardShortcut("]", modifiers: [.command, .shift])
+                Button("Previous Sheet") { app.openSheet?.cycleSheet(-1) }
+                    .keyboardShortcut("[", modifiers: [.command, .shift])
+                Divider()
+                Button("Freeze Panes at Selection") { app.openSheet?.freezeAtSelection() }
+                Button("Unfreeze Panes") { app.openSheet?.freeze(rows: 0, columns: 0) }
                 Button("Toggle Inspector") { app.openSheet?.isInspectorOpen.toggle() }
                     .keyboardShortcut("i", modifiers: [.command, .option])
             }
             CommandMenu("Format") {
                 Button("Bold") { app.openSheet?.toggleBold() }
                     .keyboardShortcut("b")
-                Button("Currency") { app.openSheet?.setFormat(.currency) }
+                Button("Italic") { app.openSheet?.toggleItalic() }
+                    .keyboardShortcut("i")
+                Button("Underline") { app.openSheet?.toggleUnderline() }
+                    .keyboardShortcut("u")
+                Divider()
+                Button("Currency") { app.openSheet?.setNumberFormat(.currency) }
                     .keyboardShortcut("4", modifiers: [.command, .shift])
-                Button("Percent") { app.openSheet?.setFormat(.percent) }
+                Button("Percent") { app.openSheet?.setNumberFormat(.percent) }
                     .keyboardShortcut("5", modifiers: [.command, .shift])
-                Button("General") { app.openSheet?.setFormat(.general) }
+                Button("General") { app.openSheet?.setNumberFormat(.general) }
                     .keyboardShortcut("0", modifiers: [.command, .shift])
+                Divider()
+                Button("Merge & Center") { app.openSheet?.merge("center") }
+                Button("Unmerge") { app.openSheet?.unmerge() }
+                Button("Clear Formatting") { app.openSheet?.clearFormatting() }
             }
         }
     }

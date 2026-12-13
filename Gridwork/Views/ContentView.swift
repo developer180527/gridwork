@@ -1,7 +1,7 @@
 import SwiftUI
 
 struct ContentView: View {
-    @Bindable var model: SheetModel
+    @Bindable var model: WorkbookModel
 
     var body: some View {
         VStack(spacing: 0) {
@@ -47,9 +47,9 @@ struct ContentView: View {
 
     @ViewBuilder
     private var selectionToolbar: some View {
-        if let r = model.selectionFrameInGrid, model.draft == nil, !model.isPaletteOpen {
+        if let r = model.selectionFrameInGrid, model.draft == nil, !model.isPaletteOpen, !model.isEditMenuVisible {
             let size = model.gridViewportSize
-            let width: CGFloat = 330
+            let width: CGFloat = 380
             let x = max(GridMetrics.rowHeaderWidth + 4, min(r.minX, size.width - width - 8))
             let below = r.maxY + 8
             let y = below + 52 < size.height ? below : max(GridMetrics.colHeaderHeight + 4, r.minY - 52)
