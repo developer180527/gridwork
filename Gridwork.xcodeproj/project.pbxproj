@@ -32,6 +32,7 @@
 		7C1FA8F604E0FCB115434611 /* RecentsStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 94CBD84B56B7B9D274B22D41 /* RecentsStore.swift */; };
 		80E3856363FDA531928DB2C3 /* ChartViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 56E3A9EB2438F93EBA4B29F1 /* ChartViews.swift */; };
 		86885B643900384E41640280 /* WorkbookModel+Data.swift in Sources */ = {isa = PBXBuildFile; fileRef = 01B23DE66859B64E517E1ED4 /* WorkbookModel+Data.swift */; };
+		8F54D41AD3B8974A2B83A2A1 /* LegacyFileTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A9CAC8115079ED7BB0E0C93 /* LegacyFileTests.swift */; };
 		8F9040A617E26E7924C5CEDD /* CellAddress.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4009C456E64BF44BBC0DC0B3 /* CellAddress.swift */; };
 		98059C237687850907495A40 /* GridView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 47D20142AE3EB7929F6103B4 /* GridView.swift */; };
 		A40303154E640F0CEB594A26 /* InspectorPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3896382669260776ECA3B313 /* InspectorPanel.swift */; };
@@ -65,6 +66,7 @@
 		0806DDD315FBEB9781E19A0D /* FiltersAndTablesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FiltersAndTablesTests.swift; sourceTree = "<group>"; };
 		0A36D8F53E2E1C0AA4D54778 /* Gridwork.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = Gridwork.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		1A91F4544518F45A7C7E2307 /* WorkbookModel+Validation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "WorkbookModel+Validation.swift"; sourceTree = "<group>"; };
+		1A9CAC8115079ED7BB0E0C93 /* LegacyFileTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LegacyFileTests.swift; sourceTree = "<group>"; };
 		1BB094061A8F916D8438EB9B /* ValidationViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ValidationViews.swift; sourceTree = "<group>"; };
 		2F7DDE8E01F2562794C9BB15 /* EditorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EditorTests.swift; sourceTree = "<group>"; };
 		314A7575372D64CF8EFC3BDB /* GridworkUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = GridworkUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -206,6 +208,7 @@
 				CB7A574A9A1BCBB3ECC10CFE /* FindReplaceTests.swift */,
 				E9F42801E89D9F9E667613F6 /* GridworkUITestCase.swift */,
 				E8349F743A3A23BF35DE6F25 /* HomeScreenTests.swift */,
+				1A9CAC8115079ED7BB0E0C93 /* LegacyFileTests.swift */,
 				FF1FD7133E527AEB59D537BC /* PivotTableTests.swift */,
 				6E46D37AB6CB71C04ABC04A5 /* WorkbookFeatureTests.swift */,
 			);
@@ -368,6 +371,7 @@
 				73E3F96D9559A3A94214391F /* FindReplaceTests.swift in Sources */,
 				F2B897B320E409A848297254 /* GridworkUITestCase.swift in Sources */,
 				0D64770A26E1C8B3EE7C3B1C /* HomeScreenTests.swift in Sources */,
+				8F54D41AD3B8974A2B83A2A1 /* LegacyFileTests.swift in Sources */,
 				163A00DD19743DAF8D07D6C2 /* PivotTableTests.swift in Sources */,
 				F883E615C7C061A7A83AFA67 /* WorkbookFeatureTests.swift in Sources */,
 			);

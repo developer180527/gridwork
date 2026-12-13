@@ -120,6 +120,14 @@ struct RootView: View {
     @Bindable var app: AppModel
     @Environment(\.scenePhase) private var scenePhase
 
+    private var closeMessage: String {
+        switch app.openSheet?.fileKind {
+        case .sample: "The sample isn’t saved. Save a copy to keep what you changed."
+        case .legacy: "Excel 97–2003 workbooks aren’t written over. Save a copy as .xlsx to keep your changes."
+        default: "This workbook has features Gridwork can’t save yet, so the original isn’t changed. Save a copy to keep your changes."
+        }
+    }
+
     var body: some View {
         Group {
             if let sheet = app.openSheet {
@@ -156,9 +164,7 @@ struct RootView: View {
             Button("Discard Changes", role: .destructive) { app.closeDocumentNow() }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text(app.openSheet?.fileKind == .sample
-                 ? "The sample isn’t saved. Save a copy to keep what you changed."
-                 : "This workbook has features Gridwork can’t save yet, so the original isn’t changed. Save a copy to keep your changes.")
+            Text(closeMessage)
         }
         .alert("Gridwork", isPresented: Binding(
             get: { app.errorMessage != nil },

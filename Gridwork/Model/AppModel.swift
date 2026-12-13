@@ -31,7 +31,7 @@ final class AppModel {
     }
 
     /// File types the Open panel offers.
-    static let openableTypes: [UTType] = [.xlsx, .commaSeparatedText, .tabSeparatedText, .spreadsheet]
+    static let openableTypes: [UTType] = [.xlsx, .xls, .commaSeparatedText, .tabSeparatedText, .spreadsheet]
 
     init(isUITesting: Bool = DocumentLocations.isUITesting) {
         if isUITesting {
@@ -42,6 +42,18 @@ final class AppModel {
             UIView.setAnimationsEnabled(false)
         }
         recents = RecentsStore(resetForTesting: isUITesting)
+        if isUITesting { openFileGivenByTest() }
+    }
+
+    /// UI tests can't reach the Files app: they pass a file's name and bytes (base64) in
+    /// the launch environment, and it is opened from the test folder.
+    private func openFileGivenByTest() {
+        let env = ProcessInfo.processInfo.environment
+        guard let name = env["UITestOpenName"], let base64 = env["UITestOpenData"], let data = Data(base64Encoded: base64) else { return }
+        let url = DocumentLocations.documents.appendingPathComponent(name)
+        try? FileManager.default.createDirectory(at: DocumentLocations.documents, withIntermediateDirectories: true)
+        guard (try? data.write(to: url)) != nil else { return }
+        DispatchQueue.main.async { self.open(url: url) }
     }
 
     // MARK: Opening
@@ -116,7 +128,7 @@ final class AppModel {
     func open(url: URL) {
         guard let format = SpreadsheetFormat(url: url) else {
             let ext = url.pathExtension.lowercased()
-            errorMessage = ext == "xls" || ext == "ods"
+            errorMessage = ext == "ods"
                 ? "Gridwork can’t open .\(ext) files yet. Save it as .xlsx in another app, then open that."
                 : "Gridwork can’t open .\(ext) files."
             return
@@ -184,6 +196,8 @@ final class AppModel {
             case .xlsx:
                 data = try model.engine.xlsxData()
                 type = .xlsx
+            case .xls:
+                return saveCopy(as: .xlsx, thenOpen: thenOpen, closeAfter: closeAfter)
             case .csv, .tsv:
                 data = Data(try model.engine.delimitedText(sheet: model.sheet, delimiter: format.delimiter).utf8)
                 type = format == .csv ? .commaSeparatedText : .tabSeparatedText
@@ -230,7 +244,8 @@ final class AppModel {
             doc.close(completionHandler: nil)
             return
         }
-        model.fileKind = doc.isProtected ? .protected(features: doc.unsupported) : .document(doc.format)
+        model.fileKind = doc.format == .xls ? .legacy(leftOut: doc.leftOut)
+            : doc.isProtected ? .protected(features: doc.unsupported) : .document(doc.format)
         document = doc
         scopedURL = scoped ? url : nil
         wire(model, document: doc)

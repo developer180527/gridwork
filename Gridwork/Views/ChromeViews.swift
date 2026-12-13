@@ -537,6 +537,13 @@ struct FileBanner: View {
         case .protected(let features):
             let list = ListFormatter.localizedString(byJoining: features.map { $0.lowercased() })
             return ("lock.doc", "This workbook has \(list), which Gridwork can’t save yet. The original won’t be changed.", copy)
+        case .legacy(let leftOut):
+            var text = "This is an Excel 97–2003 workbook. To keep changes, save it as .xlsx; the original won’t be changed."
+            if !leftOut.isEmpty {
+                let list = ListFormatter.localizedString(byJoining: leftOut.map { $0.lowercased() })
+                text += " Not brought over: \(list)."
+            }
+            return ("doc.badge.arrow.up", text, Action(title: "Save as .xlsx…") { model.onSaveCopy?(.xlsx, true) })
         case .document(let format) where format.isText:
             return ("doc.plaintext", "\(format.name) files keep only the first sheet’s values. Formulas, formatting and other sheets need an Excel file.",
                     Action(title: "Save as Excel…") { model.onSaveCopy?(.xlsx, true) })

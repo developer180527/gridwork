@@ -1506,3 +1506,158 @@ fn pivot_tables_written_by_another_program_are_taken_over() {
     assert!(!parts.keys().any(|k| k.contains("pivotCacheRecords")));
     assert_eq!(parts.keys().filter(|k| k.starts_with("xl/pivotCache/pivotCacheDefinition")).count(), 2);
 }
+
+/// Builds the workbook `tests/corpus/xls_source.xlsx` is made from; LibreOffice saves it as
+/// `features.xls`. Run with `cargo test make_xls_source -- --ignored`.
+#[test]
+#[ignore]
+fn make_xls_source() {
+    let b = Book::new();
+    b.run(json!({"op": "rename_sheet", "sheet": 0, "name": "Data"}));
+    b.run(json!({"op": "new_sheet"}));
+    b.run(json!({"op": "rename_sheet", "sheet": 1, "name": "My Sheet"}));
+    b.run(json!({"op": "new_sheet"}));
+    b.run(json!({"op": "rename_sheet", "sheet": 2, "name": "2024"}));
+    b.run(json!({"op": "set_inputs", "sheet": 1, "cells": [[2, 2, "21"]]}));
+    b.run(json!({"op": "set_inputs", "sheet": 2, "cells": [[1, 1, "1"], [2, 1, "2"], [3, 1, "3"]]}));
+    let mut cells = vec![];
+    for (c, h) in ["Item", "Qty", "Price", "Total", "Note"].iter().enumerate() {
+        cells.push(json!([1, c + 1, h]));
+    }
+    let items = [("Pens", 4, 1.5), ("Paper", 2, 6.25), ("Ink", 7, 12.0), ("Clips", 1, 0.75), ("Tape", 3, 2.4), ("Glue", 5, 3.1)];
+    for (i, (name, q, p)) in items.iter().enumerate() {
+        let r = i + 2;
+        cells.push(json!([r, 1, name]));
+        cells.push(json!([r, 2, q.to_string()]));
+        cells.push(json!([r, 3, p.to_string()]));
+        cells.push(json!([r, 4, format!("=B{r}*C{r}")]));
+    }
+    cells.push(json!([2, 5, "He said \"hi\""]));
+    let formulas = [
+        "=SUM(D2:D7)", "=AVERAGE(B2:B7)", "=MAX(C:C)", "=IF(D9>100,\"big\",\"small\")", "=VLOOKUP(\"Ink\",A2:D7,4,FALSE)",
+        "=INDEX(A2:A7,MATCH(MAX(D2:D7),D2:D7,0))", "=SUMPRODUCT(B2:B7,C2:C7)", "='My Sheet'!B2*2", "=SUM('2024'!A1:A3)",
+        "=SUM({1,2,3})", "=IFERROR(1/0,\"none\")", "=-B2^2", "=B2%", "=A2&\" x\"&B2", "=COUNTIF(B2:B7,\">3\")", "=Rate*2",
+        "=ROUND(PI(),3)", "=DATE(2024,2,29)", "=AND(B2>1,NOT(FALSE))", "=SUMIFS(D2:D7,B2:B7,\">2\")", "=$B$2+B$3+$B4",
+    ];
+    for (i, f) in formulas.iter().enumerate() {
+        cells.push(json!([9 + i, 7, f]));
+    }
+    cells.push(json!([12, 1, "Merged title"]));
+    cells.push(json!([13, 1, "2024-03-15"]));
+    cells.push(json!([14, 1, "0.125"]));
+    cells.push(json!([15, 1, "A long note that wraps inside its cell"]));
+    cells.push(json!([16, 1, "TRUE"]));
+    cells.push(json!([17, 1, "Hidden row"]));
+    b.run(json!({"op": "set_inputs", "sheet": 0, "cells": cells}));
+    b.run(json!({"op": "name_new", "name": "Rate", "scope": null, "formula": "Data!$B$2"}));
+    let header = area(0, 1, 1, 5, 1);
+    b.run(json!({"op": "style", "area": header, "path": "font.b", "value": "true"}));
+    b.run(json!({"op": "style", "area": header, "path": "fill.color", "value": "#DDEBF7"}));
+    b.run(json!({"op": "border", "area": header, "border": {"item": {"style": "medium", "color": "#1F4E79"}, "type": "Bottom"}}));
+    b.run(json!({"op": "style", "area": area(0, 2, 3, 2, 6), "path": "num_fmt", "value": "$#,##0.00"}));
+    b.run(json!({"op": "style", "area": area(0, 13, 1, 1, 1), "path": "num_fmt", "value": "yyyy-mm-dd"}));
+    b.run(json!({"op": "style", "area": area(0, 14, 1, 1, 1), "path": "num_fmt", "value": "0.0%"}));
+    b.run(json!({"op": "style", "area": area(0, 15, 1, 1, 1), "path": "alignment.wrap_text", "value": "true"}));
+    b.run(json!({"op": "style", "area": area(0, 12, 1, 3, 1), "path": "alignment.horizontal", "value": "center"}));
+    b.run(json!({"op": "style", "area": area(0, 5, 2, 1, 1), "path": "font.i", "value": "true"}));
+    b.run(json!({"op": "style", "area": area(0, 5, 2, 1, 1), "path": "font.color", "value": "#C00000"}));
+    b.run(json!({"op": "merge", "area": area(0, 12, 1, 3, 1), "mode": "merge"}));
+    b.run(json!({"op": "freeze", "sheet": 0, "rows": 1, "columns": 1}));
+    b.run(json!({"op": "column_widths", "sheet": 0, "start": 1, "end": 1, "width": 180.0}));
+    b.run(json!({"op": "column_widths", "sheet": 0, "start": 5, "end": 5, "width": 140.0}));
+    b.run(json!({"op": "row_heights", "sheet": 0, "start": 15, "end": 15, "height": 48.0}));
+    b.run(json!({"op": "hide_rows", "sheet": 0, "start": 17, "end": 17, "hidden": true}));
+    let link = json!({"type": "External", "target": "https://example.com/", "tooltip": null});
+    b.run(json!({"op": "set_link", "sheet": 0, "row": 18, "column": 1, "link": link, "label": "Example"}));
+    save_parts(&b, "xls_source");
+    std::fs::copy(std::env::temp_dir().join("gridwork_preserve_xls_source.xlsx"), "tests/corpus/xls_source.xlsx").unwrap();
+}
+
+/// Opens an .xls (one Gridwork can't save over), as the app does.
+fn open_xls(path: &std::path::Path) -> (Book, Vec<String>) {
+    let p = CString::new(path.to_str().unwrap()).unwrap();
+    let mut notes: *mut c_char = ptr::null_mut();
+    let mut error: *mut c_char = ptr::null_mut();
+    let wb = unsafe { gw_workbook_load_xls(p.as_ptr(), &mut notes, &mut error) };
+    assert!(!wb.is_null(), "load failed: {}", unsafe { CStr::from_ptr(error).to_string_lossy() });
+    let notes: Vec<String> = serde_json::from_str(&unsafe { CStr::from_ptr(notes).to_string_lossy() }).unwrap();
+    (Book(wb), notes)
+}
+
+/// Prints what an .xls turns into: `XLS=path cargo test dump_xls -- --ignored --nocapture`.
+#[test]
+#[ignore]
+fn dump_xls() {
+    let path = std::path::PathBuf::from(std::env::var("XLS").unwrap());
+    let converted = crate::xls::convert(&std::fs::read(&path).unwrap()).unwrap();
+    std::fs::write(path.with_extension("converted.xlsx"), &converted.xlsx).unwrap();
+    let (b, notes) = open_xls(&path);
+    println!("left out: {notes:?}");
+    let counts: Vec<String> = crate::xls::record_counts(&std::fs::read(&path).unwrap()).iter().map(|(t, n)| format!("{t:04X}×{n}")).collect();
+    println!("records: {}", counts.join(" "));
+    let sheets = b.run(json!({"op": "sheets"}));
+    for (i, s) in sheets.as_array().unwrap().iter().enumerate() {
+        let extent = b.run(json!({"op": "extent", "sheet": i}));
+        println!("== {} {extent}", s["name"]);
+        let (rows, cols) = (extent["max_row"].as_i64().unwrap_or(0).min(40) as i32, extent["max_column"].as_i64().unwrap_or(0).min(12) as i32);
+        for r in 1..=rows {
+            for c in 1..=cols {
+                let input = b.input(i as u32, r, c);
+                if !input.is_empty() {
+                    println!("{}{r}: {input}  →  {}", crate::xls::test_column(c), b.shown(i as u32, r, c));
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn xls_workbooks_are_read_with_formulas_formatting_and_layout() {
+    // LibreOffice's .xls of xls_source.xlsx (see make_xls_source).
+    let (b, left_out) = open_xls(&corpus("features.xls"));
+    assert!(left_out.is_empty(), "{left_out:?}");
+    let names: Vec<String> = b.run(json!({"op": "sheets"})).as_array().unwrap().iter().map(|s| s["name"].as_str().unwrap().to_string()).collect();
+    assert_eq!(names, ["Data", "My Sheet", "2024"]);
+
+    // Formulas: shared and array ones, 3-D references, quoted sheets, names, constants.
+    for (row, formula, shown) in [
+        (9, "=SUM(D2:D7)", "125.95"),
+        (11, "=MAX(C:C)", "12"),
+        (14, "=INDEX(A2:A7,MATCH(MAX(D2:D7),D2:D7,0))", "Ink"),
+        (16, "='My Sheet'!B2*2", "42"),
+        (17, "=SUM('2024'!A1:A3)", "6"),
+        (18, "=SUM({1,2,3})", "6"),
+        (19, "=IFERROR(1/0,\"none\")", "none"),
+        (22, "=A2&\" x\"&B2", "Pens x4"),
+        (24, "=Rate*2", "8"),
+        (28, "=SUMIFS(D2:D7,B2:B7,\">2\")", "112.7"),
+        (29, "=$B$2+B$3+$B4", "13"),
+    ] {
+        assert_eq!(b.input(0, row, 7), formula, "G{row}");
+        assert_eq!(b.shown(0, row, 7), shown, "G{row}");
+    }
+    assert_eq!(b.input(0, 7, 4), "=B7*C7", "a shared formula, made relative to its cell");
+    assert_eq!(b.text(0, 2, 5), "He said \"hi\"");
+
+    // Formatting
+    let (cell, style) = b.rendered(0, 1, 1);
+    assert_eq!((cell["t"].as_str(), &style["b"], &style["bg"]), (Some("Item"), &json!(true), &json!("#DDEBF7")));
+    assert_eq!(style["bb"]["s"], "medium");
+    assert_eq!(b.shown(0, 2, 3), "$1.50");
+    assert_eq!(b.shown(0, 14, 1), "12.5%");
+    assert_eq!(b.shown(0, 13, 1), "2024-03-15");
+    let (_, red) = b.rendered(0, 5, 2);
+    assert_eq!((&red["i"], &red["fc"]), (&json!(true), &json!("#C00000")));
+
+    // Layout
+    let layout = b.run(json!({"op": "layout", "sheet": 0}));
+    // (LibreOffice leaves frozen panes out of .xls files it converts headless.)
+    assert_eq!(layout["merged"], json!([[12, 1, 3, 1]]), "A12:C12");
+    assert!(layout["rows"].as_array().unwrap().iter().any(|r| r[0] == 17 && r[2] == true), "row 17 is hidden");
+    assert_eq!(b.run(json!({"op": "link", "sheet": 0, "row": 18, "column": 1}))["target"], "https://example.com/");
+
+    // Saved, it is an ordinary .xlsx.
+    let (_, again) = save_and_reopen(&b, "from_xls");
+    assert_eq!(again.input(0, 16, 7), "='My Sheet'!B2*2");
+    assert_eq!(again.shown(0, 2, 3), "$1.50");
+}

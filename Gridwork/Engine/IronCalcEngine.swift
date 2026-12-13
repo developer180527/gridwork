@@ -46,6 +46,28 @@ final class IronCalcEngine {
         workbook = wb
     }
 
+    private init(handle: OpaquePointer) {
+        workbook = handle
+    }
+
+    /// Loads an Excel 97–2003 (.xls) file, with what of it didn't come across. The caller
+    /// must hold access to `url` (security scope) for the call.
+    static func load(xlsAt url: URL) throws -> (IronCalcEngine, leftOut: [String]) {
+        var error: UnsafeMutablePointer<CChar>?
+        var notes: UnsafeMutablePointer<CChar>?
+        let wb = url.withUnsafeFileSystemRepresentation { path -> OpaquePointer? in
+            guard let path else { return nil }
+            return gw_workbook_load_xls(path, &notes, &error)
+        }
+        guard let wb else { throw consume(error, fallback: "Could not read the workbook") }
+        var leftOut: [String] = []
+        if let notes {
+            defer { gw_string_free(notes) }
+            leftOut = (try? JSONDecoder().decode([String].self, from: Data(bytes: notes, count: strlen(notes)))) ?? []
+        }
+        return (IronCalcEngine(handle: wb), leftOut)
+    }
+
     deinit {
         gw_workbook_free(workbook)
     }

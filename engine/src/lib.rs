@@ -24,6 +24,8 @@ mod charts;
 mod charts_file;
 mod pivots;
 mod pivots_file;
+mod xls;
+mod xls_functions;
 mod commands;
 mod data;
 mod files;
@@ -130,23 +132,59 @@ pub unsafe extern "C" fn gw_workbook_load_xlsx(path: *const c_char, error: *mut 
     };
     let result = catch_unwind(|| -> Result<GWWorkbook, String> {
         let bytes = std::fs::read(&path).map_err(|e| e.to_string())?;
-        let parts = xmlparts::read_zip(&bytes).map_err(|e| format!("This file is not a readable workbook ({e})."))?;
-        let readable = match xmlparts::with_relative_targets(&parts) {
-            Some(fixed) => xmlparts::write_zip(&fixed)?,
-            None => bytes,
-        };
-        let name = std::path::Path::new(&path).file_stem().and_then(|s| s.to_str()).unwrap_or("Workbook").to_string();
-        let workbook = ironcalc::import::load_from_xlsx_bytes(&readable, &name, LOCALE, TIMEZONE).map_err(|e| e.to_string())?;
-        let mut model = ironcalc_base::Model::from_workbook(workbook, LANGUAGE)?;
-        let data = tables_file::read(&parts, &model);
-        let preserved = preserve::Preserved::build(parts, &mut model);
-        model.evaluate();
-        let mut model = UserModel::from_model(model);
-        data.put(&mut model);
-        Ok(GWWorkbook { model, preserved: Some(preserved) })
+        load_xlsx_bytes(bytes, &path)
     });
     match result {
         Ok(Ok(wb)) => Box::into_raw(Box::new(wb)),
+        Ok(Err(e)) => {
+            set_error(error, e);
+            ptr::null_mut()
+        }
+        Err(p) => {
+            set_error(error, panic_message(p));
+            ptr::null_mut()
+        }
+    }
+}
+
+fn load_xlsx_bytes(bytes: Vec<u8>, path: &str) -> Result<GWWorkbook, String> {
+    let parts = xmlparts::read_zip(&bytes).map_err(|e| format!("This file is not a readable workbook ({e})."))?;
+    let readable = match xmlparts::with_relative_targets(&parts) {
+        Some(fixed) => xmlparts::write_zip(&fixed)?,
+        None => bytes,
+    };
+    let name = std::path::Path::new(path).file_stem().and_then(|s| s.to_str()).unwrap_or("Workbook").to_string();
+    let workbook = ironcalc::import::load_from_xlsx_bytes(&readable, &name, LOCALE, TIMEZONE).map_err(|e| e.to_string())?;
+    let mut model = ironcalc_base::Model::from_workbook(workbook, LANGUAGE)?;
+    let data = tables_file::read(&parts, &model);
+    let preserved = preserve::Preserved::build(parts, &mut model);
+    model.evaluate();
+    let mut model = UserModel::from_model(model);
+    data.put(&mut model);
+    Ok(GWWorkbook { model, preserved: Some(preserved) })
+}
+
+/// Loads an Excel 97–2003 (.xls) file by converting it to .xlsx, and evaluates it.
+/// `left_out` receives a JSON array naming features of the file that did not come
+/// across (release it with `gw_string_free`). Returns null and sets `error` on failure.
+#[no_mangle]
+pub unsafe extern "C" fn gw_workbook_load_xls(path: *const c_char, left_out: *mut *mut c_char, error: *mut *mut c_char) -> *mut GWWorkbook {
+    let Some(path) = from_c(path) else {
+        set_error(error, "no path".into());
+        return ptr::null_mut();
+    };
+    let result = catch_unwind(|| -> Result<(GWWorkbook, Vec<String>), String> {
+        let bytes = std::fs::read(&path).map_err(|e| e.to_string())?;
+        let converted = xls::convert(&bytes)?;
+        Ok((load_xlsx_bytes(converted.xlsx, &path)?, converted.left_out))
+    });
+    match result {
+        Ok(Ok((wb, notes))) => {
+            if !left_out.is_null() {
+                *left_out = to_c(serde_json::to_string(&notes).unwrap_or_else(|_| "[]".into()));
+            }
+            Box::into_raw(Box::new(wb))
+        }
         Ok(Err(e)) => {
             set_error(error, e);
             ptr::null_mut()

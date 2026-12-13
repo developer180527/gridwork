@@ -31,6 +31,7 @@
 			<array>
 				<string>org.openxmlformats.spreadsheetml.sheet</string>
 				<string>org.openxmlformats.spreadsheetml.sheet.macroenabled</string>
+				<string>com.microsoft.excel.xls</string>
 			</array>
 		</dict>
 		<dict>

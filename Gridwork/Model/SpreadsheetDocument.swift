@@ -4,15 +4,20 @@ import UniformTypeIdentifiers
 extension UTType {
     /// Excel workbook (declared by the system).
     static let xlsx = UTType("org.openxmlformats.spreadsheetml.sheet") ?? .spreadsheet
+    /// Excel 97–2003 workbook (declared by the system).
+    static let xls = UTType("com.microsoft.excel.xls") ?? .spreadsheet
 }
 
 /// The file formats Gridwork opens and saves.
 enum SpreadsheetFormat: Equatable {
     case xlsx, csv, tsv
+    /// Excel 97–2003: read, never written; changes are saved as an .xlsx copy.
+    case xls
 
     init?(url: URL) {
         switch url.pathExtension.lowercased() {
         case "xlsx", "xlsm": self = .xlsx
+        case "xls": self = .xls
         case "csv", "txt": self = .csv
         case "tsv", "tab": self = .tsv
         default: return nil
@@ -20,10 +25,11 @@ enum SpreadsheetFormat: Equatable {
     }
 
     var delimiter: String { self == .tsv ? "\t" : "," }
-    var isText: Bool { self != .xlsx }
+    var isText: Bool { self == .csv || self == .tsv }
     var name: String {
         switch self {
         case .xlsx: "Excel"
+        case .xls: "Excel 97–2003"
         case .csv: "CSV"
         case .tsv: "TSV"
         }
@@ -44,6 +50,8 @@ final class SpreadsheetDocument: UIDocument {
     /// Features in the file that saving would lose. When there are any, edits stay in
     /// memory and the user is offered "Save a Copy" instead.
     private(set) var unsupported: [String] = []
+    /// For an .xls: what didn't come across when it was read (charts, comments…).
+    private(set) var leftOut: [String] = []
 
     /// Called on the main thread when the file was changed elsewhere and has been re-read.
     var onReload: ((IronCalcEngine) -> Void)?
@@ -67,7 +75,8 @@ final class SpreadsheetDocument: UIDocument {
                                                name: UIDocument.stateChangedNotification, object: self)
     }
 
-    var isProtected: Bool { !unsupported.isEmpty }
+    /// Never written over: files with features saving would lose, and .xls files.
+    var isProtected: Bool { !unsupported.isEmpty || format == .xls }
 
     /// Starts a new, empty workbook, to be written with `save(to:for: .forCreating)`.
     func prepareNew(_ engine: IronCalcEngine) {
@@ -92,6 +101,11 @@ final class SpreadsheetDocument: UIDocument {
             if loaded.saveProblem != nil, unsupported.isEmpty {
                 unsupported = ["contents that couldn’t be read safely"]
             }
+        case .xls:
+            let tmp = FileManager.default.temporaryDirectory.appendingPathComponent("gridwork-\(UUID().uuidString).xls")
+            try data.write(to: tmp)
+            defer { try? FileManager.default.removeItem(at: tmp) }
+            (loaded, leftOut) = try IronCalcEngine.load(xlsAt: tmp)
         case .csv, .tsv:
             let text = try decodeText(data)
             textLineEnd = text.contains("\r\n") ? "\r\n" : "\n"
@@ -133,6 +147,8 @@ final class SpreadsheetDocument: UIDocument {
         switch format {
         case .xlsx:
             data = try engine.xlsxData()
+        case .xls:
+            throw Self.failure("Excel 97–2003 files aren’t written over. Save a copy as .xlsx to keep changes.")
         case .csv, .tsv:
             // Values of the first sheet, as displayed: all a delimited file can hold.
             let text = try engine.delimitedText(sheet: 0, delimiter: format.delimiter, lineEnd: textLineEnd)

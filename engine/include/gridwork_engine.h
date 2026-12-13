@@ -28,6 +28,8 @@ void gw_string_free(char *_Nullable s);
 
 GWWorkbook *_Nullable gw_workbook_new(char *_Nullable *_Nullable error);
 GWWorkbook *_Nullable gw_workbook_load_xlsx(const char *_Nonnull path, char *_Nullable *_Nullable error);
+/// Loads an Excel 97-2003 (.xls) file. `left_out` receives a JSON array of features that did not come across.
+GWWorkbook *_Nullable gw_workbook_load_xls(const char *_Nonnull path, char *_Nullable *_Nullable left_out, char *_Nullable *_Nullable error);
 bool gw_workbook_save_xlsx(const GWWorkbook *_Nonnull wb, const char *_Nonnull path, char *_Nullable *_Nullable error);
 /// Why saving would lose content from the .xlsx the workbook was read from, or NULL if
 /// it would not. Free with gw_string_free.

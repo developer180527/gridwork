@@ -76,6 +76,9 @@ final class WorkbookModel {
         case document(SpreadsheetFormat)
         /// An .xlsx with features Gridwork would lose by saving; never written over.
         case protected(features: [String])
+        /// An Excel 97–2003 file: never written over; "Save as .xlsx" keeps changes.
+        /// `leftOut` is what of it didn't come across.
+        case legacy(leftOut: [String])
     }
 
     enum SaveState: Equatable { case saved, edited, failed(String) }
@@ -223,7 +226,7 @@ final class WorkbookModel {
         switch fileKind {
         case .sample:
             return hasUnsavedEdits ? "Sample · changes not saved" : "Sample"
-        case .protected:
+        case .protected, .legacy:
             return hasUnsavedEdits ? "Changes not saved" : "Opened without saving"
         case .document(let format):
             let prefix = format.isText ? "\(format.name) · " : ""
