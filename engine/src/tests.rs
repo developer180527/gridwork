@@ -495,9 +495,10 @@ fn xlsx_scan_finds_what_saving_would_lose() {
     assert_eq!(scan(&plain)["unsupported"], json!([]), "what IronCalc writes, it can save");
 
     let rich = dir.join("gridwork_scan_rich.xlsx");
-    with_extras(&plain, &rich, &["xl/pivotTables/pivotTable1.xml", "xl/media/image1.png", "xl/vbaProject.bin"],
-                "<autoFilter ref=\"A1:B4\"/><dataValidations count=\"1\"/>");
-    assert_eq!(scan(&rich)["unsupported"], json!(["Data validation", "Filters", "Images or shapes", "Macros", "Pivot tables"]));
+    with_extras(&plain, &rich, &["xl/pivotTables/pivotTable1.xml", "xl/media/image1.png", "xl/vbaProject.bin", "xl/externalLinks/externalLink1.xml"],
+                "<autoFilter ref=\"A1:B4\"/><dataValidations count=\"1\"/><scenarios/>");
+    // Images, macros, filters and validation are carried over when saving.
+    assert_eq!(scan(&rich)["unsupported"], json!(["Links to other workbooks", "Pivot tables", "Scenarios"]));
 
     let mut error: *mut c_char = ptr::null_mut();
     let bogus = dir.join("gridwork_scan_bogus.xlsx");
@@ -522,4 +523,182 @@ fn export_delimited_quotes_and_formats() {
     assert!(tsv.as_str().unwrap().starts_with("Name\tNote\t\r\nSmith, Jo\t"));
     let empty = Book::new();
     assert_eq!(empty.run(json!({"op": "export_delimited", "sheet": 0, "delimiter": ","})), json!(""));
+}
+
+// MARK: Lossless saving
+
+fn corpus(name: &str) -> std::path::PathBuf {
+    std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/corpus").join(name)
+}
+
+fn open_corpus(name: &str) -> Book {
+    let p = CString::new(corpus(name).to_str().unwrap()).unwrap();
+    let mut error: *mut c_char = ptr::null_mut();
+    let wb = unsafe { gw_workbook_load_xlsx(p.as_ptr(), &mut error) };
+    assert!(!wb.is_null(), "load failed: {}", unsafe { CStr::from_ptr(error).to_string_lossy() });
+    Book(wb)
+}
+
+/// Saves and returns the package, after checking it is a sound one: every XML part
+/// parses, every relationship target exists, every part has a content type, and no
+/// marker rule leaked out.
+fn save_parts(b: &Book, tag: &str) -> crate::xmlparts::Parts {
+    use crate::xmlparts::*;
+    let path = std::env::temp_dir().join(format!("gridwork_preserve_{tag}.xlsx"));
+    let p = CString::new(path.to_str().unwrap()).unwrap();
+    let mut error: *mut c_char = ptr::null_mut();
+    assert!(unsafe { gw_workbook_save_xlsx(b.0, p.as_ptr(), &mut error) }, "save failed: {}", unsafe {
+        CStr::from_ptr(error).to_string_lossy()
+    });
+    let parts = read_zip(&std::fs::read(&path).unwrap()).unwrap();
+    let types = ContentTypes::parse(&text(&parts, "[Content_Types].xml").unwrap());
+    for (name, bytes) in &parts {
+        let s = String::from_utf8_lossy(bytes);
+        if name.ends_with(".xml") || name.ends_with(".rels") {
+            parse_doc(&s).unwrap_or_else(|e| panic!("{name} is not well-formed: {e}"));
+            assert!(!s.contains("gw:") || name.ends_with(".rels"), "{name} has a marker");
+        }
+        if name.ends_with(".rels") {
+            let owner = name.replace("_rels/", "").trim_end_matches(".rels").to_string();
+            for r in parse_rels(&s).iter().filter(|r| !r.external) {
+                let target = resolve(&owner, &r.target);
+                assert!(parts.contains_key(&target), "{name}: {} → missing {target}", r.id);
+            }
+        } else if name != "[Content_Types].xml" {
+            let ext = name.rsplit('.').next().unwrap();
+            assert!(types.override_for(name).is_some() || types.has_default(ext), "{name} has no content type");
+        }
+    }
+    // It must also load again.
+    let again = unsafe { gw_workbook_load_xlsx(p.as_ptr(), ptr::null_mut()) };
+    assert!(!again.is_null(), "saved file does not load");
+    unsafe { gw_workbook_free(again) };
+    parts
+}
+
+fn part(parts: &crate::xmlparts::Parts, name: &str) -> String {
+    crate::xmlparts::text(parts, name).unwrap_or_else(|| panic!("missing {name}"))
+}
+
+#[test]
+fn saving_keeps_what_ironcalc_does_not_model() {
+    let b = open_corpus("features.xlsx");
+    b.set(0, 2, 3, "125");
+    let parts = save_parts(&b, "keep");
+    let sheet = part(&parts, "xl/worksheets/sheet1.xml");
+    for expected in [
+        "<tabColor", "<dataValidations count=\"2\"", "sqref=\"E2:E11\"", "<formula1>Lists!$A$1:$A$3</formula1>",
+        "sqref=\"C2:C11 G5\"", "<sheetProtection", "<pageMargins", "<pageSetup", "<headerFooter", "<drawing ",
+        "<legacyDrawing ", "<tableParts", "<xm:sqref>F2:F11</xm:sqref>", "<xm:f>Lists!$A$1:$A$3</xm:f>",
+        "xr:uid=\"{11111111-2222-3333-4444-555555555555}\"", "mc:Ignorable=\"x14ac xr\"",
+        "outlineLevel=\"1\"", "<hyperlink ", "<mergeCell ref=\"A17:B17\"",
+    ] {
+        assert!(sheet.contains(expected), "sheet1 lost {expected}");
+    }
+    // IronCalc wrote the edit.
+    assert!(sheet.contains("<v>125</v>"));
+    // Parts carried over.
+    for name in ["xl/tables/table1.xml", "xl/comments/comment1.xml", "xl/drawings/drawing1.xml", "xl/charts/chart1.xml", "docProps/custom.xml"] {
+        assert!(parts.contains_key(name), "lost {name}");
+    }
+    assert!(part(&parts, "docProps/core.xml").contains("Corpus Author"));
+    assert!(part(&parts, "xl/worksheets/sheet3.xml").contains("<autoFilter ref=\"A1:C20\""));
+    assert!(part(&parts, "xl/worksheets/sheet3.xml").contains("ref=\"B2:B20\""));
+    assert!(part(&parts, "xl/tables/table1.xml").contains("ref=\"A1:D11\""));
+    // Elements are in schema order.
+    let order = ["<sheetPr", "<dimension", "<sheetViews", "<sheetFormatPr", "<cols", "<sheetData", "<sheetProtection", "<mergeCells", "<dataValidations", "<hyperlinks", "<pageMargins", "<pageSetup", "<headerFooter", "<drawing ", "<legacyDrawing ", "<tableParts", "<extLst"];
+    let at: Vec<usize> = order.iter().map(|t| sheet.find(t).unwrap_or_else(|| panic!("no {t}"))).collect();
+    assert!(at.windows(2).all(|w| w[0] < w[1]), "out of order: {order:?} at {at:?}");
+}
+
+#[test]
+fn carried_references_follow_edits() {
+    let b = open_corpus("features.xlsx");
+    // Two rows above the data, one column at the far left, and rename the list sheet.
+    b.run(json!({"op": "insert_rows", "sheet": 0, "row": 1, "count": 2}));
+    b.run(json!({"op": "insert_columns", "sheet": 0, "column": 1, "count": 1}));
+    b.run(json!({"op": "rename_sheet", "sheet": 1, "name": "Choices"}));
+    b.run(json!({"op": "insert_rows", "sheet": 1, "row": 1, "count": 1}));
+    let parts = save_parts(&b, "follow");
+    let sheet = part(&parts, "xl/worksheets/sheet1.xml");
+    assert!(sheet.contains("sqref=\"F4:F13\""), "list validation did not move");
+    assert!(sheet.contains("sqref=\"D4:D13 H7\""), "number validation did not move");
+    assert!(sheet.contains("<formula1>Choices!$A$2:$A$4</formula1>"), "list source did not follow");
+    assert!(sheet.contains("<xm:sqref>G4:G13</xm:sqref>"));
+    assert!(sheet.contains("<xm:f>Choices!$A$2:$A$4</xm:f>"));
+    assert!(sheet.contains("<row r=\"15\""), "outline rows did not move");
+    assert!(sheet.contains("<col min=\"7\" max=\"8\""), "outline columns did not move: {}", &sheet[sheet.find("<cols").unwrap()..sheet.find("</cols>").unwrap()]);
+    let table = part(&parts, "xl/tables/table1.xml");
+    assert!(table.contains("ref=\"B3:E13\""), "table: {table}");
+    let comments = part(&parts, "xl/comments/comment1.xml");
+    assert!(comments.contains("ref=\"C5\"") && comments.contains("ref=\"E9\""), "comments: {comments}");
+    let vml = part(&parts, "xl/drawings/commentsDrawing1.vml");
+    assert!(vml.contains(":Row>4</") && vml.contains(":Column>2</"), "vml did not move");
+    let chart = part(&parts, "xl/charts/chart1.xml");
+    assert!(chart.contains("'Data'!$D$4:$D$13") || chart.contains("Data!$D$4:$D$13"), "chart series did not move");
+    let workbook = part(&parts, "xl/workbook.xml");
+    assert!(workbook.contains("Data!$B$3:$E$13"), "print area did not move: {workbook}");
+    let drawing = part(&parts, "xl/drawings/drawing1.xml");
+    assert!(drawing.contains("col>8</") && drawing.contains("row>3</"), "chart anchor did not move");
+}
+
+#[test]
+fn deleting_cells_drops_what_belongs_to_them() {
+    let b = open_corpus("features.xlsx");
+    // Row 3 holds the comment on B3; column G holds the single-cell validation G5.
+    b.run(json!({"op": "delete_rows", "sheet": 0, "row": 3, "count": 1}));
+    b.run(json!({"op": "delete_columns", "sheet": 0, "column": 7, "count": 1}));
+    let parts = save_parts(&b, "drop");
+    let comments = part(&parts, "xl/comments/comment1.xml");
+    assert_eq!(comments.matches("<comment ").count(), 1, "comments: {comments}");
+    assert!(comments.contains("ref=\"D6\""));
+    let vml = part(&parts, "xl/drawings/commentsDrawing1.vml");
+    assert_eq!(vml.matches("ObjectType=\"Note\"").count(), 1);
+    let sheet = part(&parts, "xl/worksheets/sheet1.xml");
+    assert!(sheet.contains("sqref=\"C2:C10\""), "validation should shrink and lose G5");
+    // The table loses a row from the middle.
+    assert!(part(&parts, "xl/tables/table1.xml").contains("ref=\"A1:D10\""));
+}
+
+#[test]
+fn undo_puts_carried_references_back() {
+    let b = open_corpus("features.xlsx");
+    b.run(json!({"op": "insert_rows", "sheet": 0, "row": 1, "count": 3}));
+    b.run(json!({"op": "undo"}));
+    let parts = save_parts(&b, "undo");
+    assert!(part(&parts, "xl/worksheets/sheet1.xml").contains("sqref=\"E2:E11\""));
+    assert!(part(&parts, "xl/tables/table1.xml").contains("ref=\"A1:D11\""));
+}
+
+#[test]
+fn table_columns_follow_header_cells() {
+    let b = open_corpus("features.xlsx");
+    b.set(0, 1, 3, "Quantity");
+    b.run(json!({"op": "insert_columns", "sheet": 0, "column": 3, "count": 1}));
+    b.set(0, 1, 3, "Size");
+    let parts = save_parts(&b, "columns");
+    let table = part(&parts, "xl/tables/table1.xml");
+    assert!(table.contains("ref=\"A1:E11\""), "{table}");
+    assert!(table.contains("<tableColumns count=\"5\""), "{table}");
+    assert!(table.contains("name=\"Size\"") && table.contains("name=\"Quantity\""), "{table}");
+    assert!(!table.contains("name=\"Units\""));
+}
+
+#[test]
+fn markers_stay_out_of_the_rule_list() {
+    let b = open_corpus("features.xlsx");
+    assert_eq!(b.run(json!({"op": "cf_list", "sheet": 0})), json!([]));
+    assert!(unsafe { gw_workbook_save_problem(b.0) }.is_null());
+}
+
+#[test]
+fn pasting_a1_elsewhere_does_not_confuse_tracking() {
+    let b = open_corpus("features.xlsx");
+    let copied = b.run(json!({"op": "copy", "area": area(0, 1, 1, 2, 2)}));
+    b.run(json!({"op": "paste", "area": area(0, 30, 10, 2, 2), "clipboard": copied["clipboard"], "cut": false}));
+    b.run(json!({"op": "insert_rows", "sheet": 0, "row": 1, "count": 1}));
+    let parts = save_parts(&b, "paste");
+    assert!(part(&parts, "xl/worksheets/sheet1.xml").contains("sqref=\"E3:E12\""));
+    assert!(part(&parts, "xl/tables/table1.xml").contains("ref=\"A2:D12\""));
+    assert_eq!(b.run(json!({"op": "cf_list", "sheet": 0})), json!([]));
 }

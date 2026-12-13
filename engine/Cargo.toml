@@ -14,6 +14,8 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 # Same version IronCalc uses; for inspecting .xlsx packages.
 zip = { version = "9.9", default-features = false, features = ["deflate"] }
+# Same version IronCalc uses; for carrying original markup through saves.
+quick-xml = "0.42"
 
 [profile.release]
 opt-level = 3

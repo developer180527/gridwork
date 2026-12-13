@@ -270,6 +270,7 @@ version = "0.1.0"
 dependencies = [
  "ironcalc",
  "ironcalc_base",
+ "quick-xml",
  "serde",
  "serde_json",
  "zip",

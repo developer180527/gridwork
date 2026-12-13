@@ -24,7 +24,9 @@ mod commands;
 mod data;
 mod files;
 mod function_names;
+mod preserve;
 mod render;
+mod xmlparts;
 
 pub(crate) const LOCALE: &str = "en";
 pub(crate) const TIMEZONE: &str = "UTC";
@@ -33,6 +35,9 @@ pub(crate) const LANGUAGE: &str = "en";
 /// Opaque handle owned by the Swift side.
 pub struct GWWorkbook {
     pub(crate) model: UserModel<'static>,
+    /// For a workbook read from .xlsx: what saving must carry over from the original
+    /// file. An error here means saving would lose content, so saving refuses.
+    pub(crate) preserved: Option<Result<preserve::Preserved, String>>,
 }
 
 #[repr(C)]
@@ -82,7 +87,7 @@ fn panic_message(e: Box<dyn std::any::Any + Send>) -> String {
 
 unsafe fn into_handle(result: std::thread::Result<Result<UserModel<'static>, String>>, error: *mut *mut c_char) -> *mut GWWorkbook {
     match result {
-        Ok(Ok(model)) => Box::into_raw(Box::new(GWWorkbook { model })),
+        Ok(Ok(model)) => Box::into_raw(Box::new(GWWorkbook { model, preserved: None })),
         Ok(Err(e)) => {
             set_error(error, e);
             ptr::null_mut()
@@ -115,15 +120,31 @@ pub unsafe extern "C" fn gw_workbook_load_xlsx(path: *const c_char, error: *mut 
         set_error(error, "no path".into());
         return ptr::null_mut();
     };
-    let result = catch_unwind(|| {
-        ironcalc::import::load_from_xlsx(&path, LOCALE, TIMEZONE, LANGUAGE)
-            .map(|mut model| {
-                model.evaluate();
-                UserModel::from_model(model)
-            })
-            .map_err(|e| e.to_string())
+    let result = catch_unwind(|| -> Result<GWWorkbook, String> {
+        let bytes = std::fs::read(&path).map_err(|e| e.to_string())?;
+        let parts = xmlparts::read_zip(&bytes).map_err(|e| format!("This file is not a readable workbook ({e})."))?;
+        let readable = match xmlparts::with_relative_targets(&parts) {
+            Some(fixed) => xmlparts::write_zip(&fixed)?,
+            None => bytes,
+        };
+        let name = std::path::Path::new(&path).file_stem().and_then(|s| s.to_str()).unwrap_or("Workbook").to_string();
+        let workbook = ironcalc::import::load_from_xlsx_bytes(&readable, &name, LOCALE, TIMEZONE).map_err(|e| e.to_string())?;
+        let mut model = ironcalc_base::Model::from_workbook(workbook, LANGUAGE)?;
+        let preserved = preserve::Preserved::build(parts, &mut model);
+        model.evaluate();
+        Ok(GWWorkbook { model: UserModel::from_model(model), preserved: Some(preserved) })
     });
-    into_handle(result, error)
+    match result {
+        Ok(Ok(wb)) => Box::into_raw(Box::new(wb)),
+        Ok(Err(e)) => {
+            set_error(error, e);
+            ptr::null_mut()
+        }
+        Err(p) => {
+            set_error(error, panic_message(p));
+            ptr::null_mut()
+        }
+    }
 }
 
 /// Writes the workbook as .xlsx. Returns false and sets `error` on failure.
@@ -135,7 +156,17 @@ pub unsafe extern "C" fn gw_workbook_save_xlsx(wb: *const GWWorkbook, path: *con
     };
     // The exporter refuses to overwrite; remove any previous file first.
     let _ = std::fs::remove_file(&path);
-    match catch_unwind(AssertUnwindSafe(|| ironcalc::export::save_to_xlsx(wb.model.get_model(), &path))) {
+    let save = || -> Result<(), String> {
+        match &wb.preserved {
+            Some(Ok(preserved)) => {
+                let bytes = preserved.save(wb.model.get_model())?;
+                std::fs::write(&path, bytes).map_err(|e| e.to_string())
+            }
+            Some(Err(why)) => Err(format!("This workbook has content Gridwork could not read safely ({why}), so it was not saved.")),
+            None => ironcalc::export::save_to_xlsx(wb.model.get_model(), &path).map_err(|e| e.to_string()),
+        }
+    };
+    match catch_unwind(AssertUnwindSafe(save)) {
         Ok(Ok(())) => true,
         Ok(Err(e)) => {
             set_error(error, e.to_string());
@@ -230,6 +261,16 @@ pub unsafe extern "C" fn gw_command(wb: *mut GWWorkbook, json: *const c_char, er
             set_error(error, panic_message(p));
             ptr::null_mut()
         }
+    }
+}
+
+/// Why saving this workbook as .xlsx would lose content from the file it was read
+/// from, or null if it would not. Release the result with `gw_string_free`.
+#[no_mangle]
+pub unsafe extern "C" fn gw_workbook_save_problem(wb: *const GWWorkbook) -> *mut c_char {
+    match wb.as_ref().and_then(|wb| wb.preserved.as_ref()) {
+        Some(Err(why)) => to_c(why.clone()),
+        _ => ptr::null_mut(),
     }
 }
 

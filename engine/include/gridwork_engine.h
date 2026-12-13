@@ -29,6 +29,9 @@ void gw_string_free(char *_Nullable s);
 GWWorkbook *_Nullable gw_workbook_new(char *_Nullable *_Nullable error);
 GWWorkbook *_Nullable gw_workbook_load_xlsx(const char *_Nonnull path, char *_Nullable *_Nullable error);
 bool gw_workbook_save_xlsx(const GWWorkbook *_Nonnull wb, const char *_Nonnull path, char *_Nullable *_Nullable error);
+/// Why saving would lose content from the .xlsx the workbook was read from, or NULL if
+/// it would not. Free with gw_string_free.
+char *_Nullable gw_workbook_save_problem(const GWWorkbook *_Nonnull wb);
 void gw_workbook_free(GWWorkbook *_Nullable wb);
 
 // Lists what an .xlsx file holds that saving would lose: {"unsupported": [names]}.

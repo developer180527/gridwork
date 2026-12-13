@@ -87,6 +87,11 @@ final class SpreadsheetDocument: UIDocument {
             defer { try? FileManager.default.removeItem(at: tmp) }
             unsupported = try IronCalcEngine.unsupportedFeatures(inXLSXAt: tmp)
             loaded = try IronCalcEngine(xlsxAt: tmp)
+            // Everything else in the file is carried over when saving; if that could
+            // not be set up, the file is read-only like one with unsupported features.
+            if loaded.saveProblem != nil, unsupported.isEmpty {
+                unsupported = ["contents that couldn’t be read safely"]
+            }
         case .csv, .tsv:
             let text = try decodeText(data)
             textLineEnd = text.contains("\r\n") ? "\r\n" : "\n"

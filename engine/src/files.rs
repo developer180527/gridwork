@@ -8,22 +8,19 @@ use serde_json::{json, Value};
 
 use ironcalc_base::UserModel;
 
-/// Parts of the package IronCalc does not write back. Saving over the file would lose them.
+/// Parts of the package that saving cannot keep right. Everything else a workbook
+/// holds is carried over from the original file when it is saved (see preserve.rs);
+/// these either point at cells from places that are not moved with edits (pivot
+/// caches, slicers), need data IronCalc rewrites (links to other workbooks), or are
+/// sheets IronCalc does not keep.
 const UNSUPPORTED_PARTS: &[(&str, &str)] = &[
-    ("xl/charts/", "Charts"),
-    ("xl/drawings/", "Images or shapes"),
-    ("xl/media/", "Images or shapes"),
     ("xl/pivotTables/", "Pivot tables"),
     ("xl/pivotCache/", "Pivot tables"),
-    ("xl/vbaProject.bin", "Macros"),
-    ("xl/comments", "Comments"),
-    ("xl/threadedComments/", "Comments"),
-    ("xl/persons/", "Comments"),
-    ("xl/tables/", "Tables"),
     ("xl/externalLinks/", "Links to other workbooks"),
     ("xl/slicers/", "Slicers"),
     ("xl/slicerCaches/", "Slicers"),
     ("xl/timelines/", "Timelines"),
+    ("xl/timelineCaches/", "Timelines"),
     ("xl/embeddings/", "Embedded objects"),
     ("xl/activeX/", "Controls"),
     ("xl/ctrlProps/", "Controls"),
@@ -31,28 +28,15 @@ const UNSUPPORTED_PARTS: &[(&str, &str)] = &[
     ("xl/queryTables/", "Data connections"),
     ("xl/chartsheets/", "Chart sheets"),
     ("xl/dialogsheets/", "Dialog sheets"),
-    ("xl/macrosheets/", "Macros"),
+    ("xl/macrosheets/", "Macro sheets"),
 ];
 
-/// Worksheet markup IronCalc does not write back.
-const UNSUPPORTED_SHEET_TAGS: &[(&str, &str)] = &[
-    ("<autoFilter", "Filters"),
-    ("<dataValidations", "Data validation"),
-    ("<x14:dataValidations", "Data validation"),
-    ("<sheetProtection", "Sheet protection"),
-    ("<protectedRanges", "Sheet protection"),
-    ("sparklineGroup", "Sparklines"),
-    ("<legacyDrawing", "Comments"),
-    ("outlineLevel=\"", "Grouped rows or columns"),
-    ("<scenarios", "Scenarios"),
-];
+/// Worksheet markup saving cannot keep right.
+const UNSUPPORTED_SHEET_TAGS: &[(&str, &str)] = &[("<scenarios", "Scenarios"), ("<oleObjects", "Embedded objects"), ("<controls", "Controls")];
 
-const UNSUPPORTED_WORKBOOK_TAGS: &[(&str, &str)] = &[
-    ("<workbookProtection", "Workbook protection"),
-    ("<externalReferences", "Links to other workbooks"),
-];
+const UNSUPPORTED_WORKBOOK_TAGS: &[(&str, &str)] = &[("<externalReferences", "Links to other workbooks")];
 
-/// `{"unsupported": [names]}`: features in the file that saving through IronCalc would lose.
+/// `{"unsupported": [names]}`: features in the file that saving would lose or break.
 pub fn scan_xlsx(path: &str) -> Result<Value, String> {
     let file = std::fs::File::open(path).map_err(|e| e.to_string())?;
     let mut archive = zip::ZipArchive::new(file).map_err(|e| format!("not an xlsx file: {e}"))?;

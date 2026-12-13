@@ -50,6 +50,13 @@ final class IronCalcEngine {
         gw_workbook_free(workbook)
     }
 
+    /// Why saving as .xlsx would lose content from the file this was read from, if it would.
+    var saveProblem: String? {
+        guard let out = gw_workbook_save_problem(workbook) else { return nil }
+        defer { gw_string_free(out) }
+        return String(cString: out)
+    }
+
     // MARK: Cells
 
     /// What editing the cell shows: its formula, or its raw value.

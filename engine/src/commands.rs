@@ -440,6 +440,8 @@ pub fn run(model: &mut UserModel<'static>, command: Command) -> Result<Value, St
             let rules: Vec<Value> = model
                 .get_conditional_formatting_list(sheet)?
                 .into_iter()
+                // Rules that track carried references for saving are not the user's.
+                .filter(|view| !crate::preserve::is_marker(&view.cf_rule))
                 .map(|view| {
                     let rule = serde_json::to_value(&view.cf_rule).unwrap_or(Value::Null);
                     json!({"index": view.index, "range": view.range, "priority": view.priority, "kind": rule_kind(&rule)})
